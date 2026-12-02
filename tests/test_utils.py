@@ -83,6 +83,9 @@ from tests.utils import TestCases, path_includes_drive_letter
             "https://stacspec.org/a/b/c/catalog.json",
             "../item.json#frag",
         ),
+        ("/a/b/c/d/item.json?v=2", "/a/b/c/catalog.json", "./d/item.json?v=2"),
+        ("/a/b/scene#1.tif", "/a/b/c/catalog.json", "../scene#1.tif"),
+        ("/a/b/c/x;y.tif", "/a/b/c/catalog.json", "./x;y.tif"),
         # relative href under windows
         (
             "C:\\a\\b\\c\\d\\catalog.json",
@@ -147,6 +150,14 @@ def test_make_relative_href(source_href: str, start_href: str, expected: str) ->
             "/vsigs/file.tif",
             "https://stacspec.org/a/b/c/catalog.json",
             "/vsigs/file.tif",
+        ),
+        ("./item.json?v=2", "/a/b/c/catalog.json", "/a/b/c/item.json?v=2"),
+        ("../scene#1.tif", "/a/b/c/catalog.json", "/a/b/scene#1.tif"),
+        ("x;y.tif", "/a/b/c/catalog.json", "/a/b/c/x;y.tif"),
+        (
+            "./item.json?v=2",
+            "file:///a/b/c/catalog.json",
+            "file:///a/b/c/item.json?v=2",
         ),
     ),
 )
