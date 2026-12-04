@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.17.0](https://github.com/stac-utils/pystac/compare/v1.16.1...v1.17.0) (2026-12-04)
+
+
+### Features
+
+* Make it easier to turn off auto migration ([#1863](https://github.com/stac-utils/pystac/issues/1863)) ([028f6ae](https://github.com/stac-utils/pystac/commit/028f6ae47761572beca38a5d2592219a9d54fcb1))
+
+
+### Bug Fixes
+
+* keep query and fragment in relative URL hrefs ([#1868](https://github.com/stac-utils/pystac/issues/1868)) ([deb1a68](https://github.com/stac-utils/pystac/commit/deb1a68f927cd72fee4ff4cf4ad99c80e193f5b3))
+* preserve extra_fields in Link.clone ([#1860](https://github.com/stac-utils/pystac/issues/1860)) ([924560a](https://github.com/stac-utils/pystac/commit/924560a62579c0e84584fab198f96bdb56ad2547))
+
 ## [1.16.1](https://github.com/stac-utils/pystac/compare/v1.16.0...v1.16.1) (2026-11-18)
 
 
