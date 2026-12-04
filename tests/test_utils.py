@@ -73,6 +73,16 @@ from tests.utils import TestCases, path_includes_drive_letter
             "http://stacspec.org/a/b/catalog.json",
             "./.dotfile",
         ),
+        (
+            "https://stacspec.org/a/b/c/d/item.json?token=abc",
+            "https://stacspec.org/a/b/c/catalog.json",
+            "./d/item.json?token=abc",
+        ),
+        (
+            "https://stacspec.org/a/b/item.json#frag",
+            "https://stacspec.org/a/b/c/catalog.json",
+            "../item.json#frag",
+        ),
         # relative href under windows
         (
             "C:\\a\\b\\c\\d\\catalog.json",
