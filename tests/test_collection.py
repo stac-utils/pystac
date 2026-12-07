@@ -71,6 +71,27 @@ def test_spatial_extent_from_coordinates() -> None:
         assert isinstance(x, float)
 
 
+@pytest.mark.parametrize(
+    "coordinates, expected",
+    [
+        # the largest x and y come first
+        ([[5, 4], [1, 2], [3, 3]], [1, 2, 5, 4]),
+        # x and y only decrease
+        ([[3, 3], [2, 2], [1, 1]], [1, 1, 3, 3]),
+        # a single point
+        ([[3, 4]], [3, 4, 3, 4]),
+        # nested rings
+        ([[[10, 10], [0, 5]], [[5, 0], [2, 2]]], [0, 0, 10, 10]),
+    ],
+)
+def test_spatial_extent_from_coordinates_bounds(
+    coordinates: list[Any], expected: list[float]
+) -> None:
+    extent = SpatialExtent.from_coordinates(coordinates)
+
+    assert extent.bboxes == [expected]
+
+
 def test_read_eo_items_are_heritable() -> None:
     cat = TestCases.case_5()
     item = next(cat.get_items(recursive=True))
