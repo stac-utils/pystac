@@ -58,65 +58,51 @@ def test_validate_raster(ext_item: pystac.Item) -> None:
     item2.validate()
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_asset_bands(ext_item: pystac.Item) -> None:
     item2 = pystac.Item.from_file(SENTINEL2_EXAMPLE_URI)
 
     # Get
-    data_asset = ext_item.assets["data"]
-    asset_bands = RasterExtension.ext(data_asset).bands
-    assert asset_bands is not None
+    asset_bands = get_opt(ext_item.assets["data"].bands)
     assert len(asset_bands) == 4
-    assert asset_bands[0].nodata == 0
-    assert asset_bands[0].sampling == Sampling.AREA
-    assert asset_bands[0].unit == "W⋅sr−1⋅m−2⋅nm−1"
-    assert asset_bands[0].data_type == DataType.UINT16
-    assert asset_bands[0].scale == 0.01
-    assert asset_bands[0].offset == 0
-    assert asset_bands[0].spatial_resolution == 3
+    band0 = asset_bands[0]
+    raster0 = RasterExtension.ext(band0)
+    assert band0.nodata == 0
+    assert raster0.sampling == Sampling.AREA
+    assert band0.unit == "W⋅sr−1⋅m−2⋅nm−1"
+    assert band0.data_type == DataType.UINT16
+    assert raster0.scale == 0.01
+    assert raster0.offset == 0
+    assert raster0.spatial_resolution == 3
 
-    band0_stats = asset_bands[0].statistics
-    assert band0_stats is not None
+    band0_stats = get_opt(band0.statistics)
     assert band0_stats.minimum == 1962
     assert band0_stats.maximum == 32925
     assert band0_stats.mean == 8498.9400644319
     assert band0_stats.stddev == 5056.1292002722
     assert band0_stats.valid_percent == 61.09
 
-    band0_hist = asset_bands[0].histogram
-    assert band0_hist is not None
+    band0_hist = get_opt(raster0.histogram)
     assert band0_hist.count == 256
     assert band0_hist.min == 1901.288235294118
     assert band0_hist.max == 32985.71176470588
     assert len(band0_hist.buckets) == band0_hist.count
 
-    index_asset = ext_item.assets["metadata"]
-    asset_bands = RasterExtension.ext(index_asset).bands
-    assert None is asset_bands
+    assert ext_item.assets["metadata"].bands is None
 
-    b09_asset = item2.assets["B09"]
-    b09_bands = RasterExtension.ext(b09_asset).bands
-    assert b09_bands is not None
-    assert b09_bands[0].nodata == "nan"
+    assert get_opt(item2.assets["B09"].bands)[0].nodata == "nan"
 
     # Set
-    b2_asset = item2.assets["B02"]
-    assert (
-        get_opt(get_opt(RasterExtension.ext(b2_asset).bands)[0].statistics).maximum
-        == 19264
-    )
-    b1_asset = item2.assets["B01"]
-    RasterExtension.ext(b2_asset).bands = RasterExtension.ext(b1_asset).bands
-
-    new_b2_asset_bands = RasterExtension.ext(item2.assets["B02"]).bands
-
-    assert get_opt(get_opt(new_b2_asset_bands)[0].statistics).maximum == 20567
-    new_b2_asset_band0 = get_opt(new_b2_asset_bands)[0]
-    new_b2_asset_band0.nodata = NoDataStrings.INF
+    b2_band = get_opt(item2.assets["B02"].bands)[0]
+    assert get_opt(b2_band.statistics).maximum == 19264
+    RasterExtension.ext(b2_band).scale = 0.0001
+    b2_band.nodata = NoDataStrings.INF
+    assert item2.assets["B02"].to_dict()["bands"][0]["raster:scale"] == 0.0001
+    assert item2.assets["B02"].to_dict()["bands"][0]["nodata"] == "inf"
 
     item2.validate()
 
-    # Check adding a new asset
+
+def test_raster_band() -> None:
     new_stats = [
         Statistics.create(
             minimum=0, maximum=10000, mean=5000, stddev=10, valid_percent=88
@@ -155,16 +141,9 @@ def test_asset_bands(ext_item: pystac.Item) -> None:
             histogram=new_histograms[2],
         ),
     ]
-    asset = pystac.Asset(href="some/path.tif", media_type=pystac.MediaType.GEOTIFF)
-    RasterExtension.ext(asset).bands = new_bands
-    ext_item.add_asset("test", asset)
-
-    assert "raster:bands" not in ext_item.assets["test"].extra_fields
-    test_bands = get_opt(ext_item.assets["test"].bands)
-    assert len(test_bands) == 3
-    assert get_opt(test_bands[1].statistics).minimum == -1
-    assert test_bands[1].extra_fields["raster:histogram"]["min"] == 3848.354901960784
-    assert test_bands[2].nodata == "-inf"
+    assert get_opt(new_bands[1].statistics).minimum == -1
+    assert get_opt(new_bands[1].histogram).min == 3848.354901960784
+    assert new_bands[2].nodata == "-inf"
 
     for s in new_stats:
         s.minimum = None
@@ -214,10 +193,8 @@ def test_asset_bands(ext_item: pystac.Item) -> None:
         statistics=new_stats[0],
         histogram=new_histograms[2],
     )
-    RasterExtension.ext(ext_item.assets["test"]).apply(new_bands)
-    test_bands = get_opt(ext_item.assets["test"].bands)
-    assert get_opt(test_bands[0].statistics).minimum == 1
-    assert test_bands[0].nodata == "nan"
+    assert get_opt(new_bands[0].statistics).minimum == 1
+    assert new_bands[0].nodata == "nan"
 
 
 def test_extension_not_implemented(ext_item: pystac.Item) -> None:
@@ -269,7 +246,6 @@ def test_summaries_adds_uri() -> None:
     assert RasterExtension.get_schema_uri() not in col.stac_extensions
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_collection_item_asset() -> None:
     coll = pystac.Collection.from_file(LANDSAT_COLLECTION_EXAMPLE_URI)
 
@@ -278,8 +254,8 @@ def test_collection_item_asset() -> None:
     qa = coll.item_assets["qa"]
     ang = coll.item_assets["ang"]
 
-    assert qa.ext.raster.bands is not None
-    assert ang.ext.raster.bands is None
+    assert qa.bands is not None
+    assert ang.bands is None
 
 
 def test_older_extension_version(ext_item: pystac.Item) -> None:
@@ -322,34 +298,6 @@ def test_band_extension() -> None:
     assert "raster:scale" not in band.extra_fields
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
-def test_set_bands_keeps_other_band_fields(ext_item: pystac.Item) -> None:
-    asset = ext_item.assets["data"]
-    asset.bands = [
-        pystac.Band(name="red", unit="m", extra_fields={"eo:common_name": "red"})
-    ]
-    RasterExtension.ext(asset).bands = [RasterBand.create(scale=2.0, unit="cm")]
-    assert get_opt(asset.bands)[0].to_dict() == {
-        "name": "red",
-        "unit": "cm",
-        "eo:common_name": "red",
-        "raster:scale": 2.0,
-    }
-    raster_bands = get_opt(RasterExtension.ext(asset).bands)
-    assert raster_bands[0].scale == 2.0
-    assert raster_bands[0].unit == "cm"
-
-
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
-def test_asset_bands_inherited_from_owner_are_ignored(ext_item: pystac.Item) -> None:
-    ext_item.bands = [pystac.Band(extra_fields={"raster:scale": 2.0})]
-    asset = ext_item.assets["data"]
-    asset.bands = None
-    asset.extra_fields.pop("raster:bands", None)
-    assert asset.bands is ext_item.bands
-    assert RasterExtension.ext(asset).bands is None
-
-
 def test_migration_removes_uri_without_raster_fields() -> None:
     d = {
         "type": "Feature",
@@ -386,7 +334,6 @@ def v1_summaries_collection_dict(collection: pystac.Collection) -> dict[str, Any
     return d
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_migrates_v1_summaries(v1_summaries_collection_dict: dict[str, Any]) -> None:
     col = pystac.Collection.from_dict(v1_summaries_collection_dict)
     assert RasterExtension.get_schema_uri() in col.stac_extensions
@@ -394,34 +341,34 @@ def test_migrates_v1_summaries(v1_summaries_collection_dict: dict[str, Any]) -> 
     assert col.summaries.get_list("bands") == [
         {"data_type": "uint16", "raster:scale": 0.0001}
     ]
-    assert get_opt(RasterExtension.summaries(col).bands)[0].scale == 0.0001
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
-def test_set_summaries_bands_keeps_other_band_fields(
-    v1_summaries_collection_dict: dict[str, Any],
-) -> None:
-    col = pystac.Collection.from_dict(v1_summaries_collection_dict)
-    col.summaries.add("bands", [{"name": "B1", "eo:common_name": "blue"}])
-    RasterExtension.summaries(col).bands = [RasterBand.create(scale=2.0)]
-    assert col.summaries.get_list("bands") == [
-        {"name": "B1", "eo:common_name": "blue", "raster:scale": 2.0}
-    ]
-
-
-def test_v1_bands_accessors_are_deprecated(
+def test_v1_bands_accessors_raise(
     ext_item: pystac.Item, v1_summaries_collection_dict: dict[str, Any]
 ) -> None:
     asset = ext_item.assets["data"]
-    with pytest.deprecated_call(match="RasterExtension.bands is deprecated"):
+    with pytest.raises(AttributeError, match="RasterExtension.bands was removed"):
         RasterExtension.ext(asset).bands
-    with pytest.deprecated_call(match="RasterExtension.bands is deprecated"):
+    with pytest.raises(AttributeError, match="RasterExtension.bands was removed"):
         RasterExtension.ext(asset).bands = [RasterBand.create(scale=2.0)]
-    with pytest.deprecated_call(match="RasterExtension.apply is deprecated"):
+    with pytest.raises(TypeError, match="RasterExtension.apply was removed"):
         RasterExtension.ext(asset).apply([RasterBand.create(scale=2.0)])
     col = pystac.Collection.from_dict(v1_summaries_collection_dict)
-    with pytest.deprecated_call(match="SummariesRasterExtension.bands is deprecated"):
+    with pytest.raises(
+        AttributeError, match="SummariesRasterExtension.bands was removed"
+    ):
         RasterExtension.summaries(col).bands
+    with pytest.raises(
+        AttributeError, match="SummariesRasterExtension.bands was removed"
+    ):
+        RasterExtension.summaries(col).bands = [RasterBand.create(scale=2.0)]
+    assert "raster:bands" not in asset.extra_fields
+    assert get_opt(asset.bands)[0].extra_fields["raster:scale"] == 0.01
+
+
+def test_v1_bands_error_shows_new_approach(ext_item: pystac.Item) -> None:
+    with pytest.raises(AttributeError, match=r"asset\.bands\[0\]\.ext\.raster\.scale"):
+        ext_item.assets["data"].ext.raster.bands
 
 
 def test_item_ext(ext_item: pystac.Item) -> None:

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Iterable
 from typing import (
     Any,
     Generic,
     Literal,
+    NoReturn,
     TypeVar,
     cast,
 )
@@ -26,7 +26,7 @@ from pystac.serialization.migrate import (
     migrate_extension_bands,
 )
 from pystac.summaries import RangeSummary
-from pystac.utils import get_required, map_opt
+from pystac.utils import get_required
 
 #: Generalized version of :class:`~pystac.Item`, :class:`~pystac.Asset`,
 #: :class:`~pystac.ItemAssetDefinition` or :class:`~pystac.Band`
@@ -304,17 +304,19 @@ class Band:
 
 
 _BANDS_REPLACEMENT = (
-    "the bands of the Item, Asset or ItemAssetDefinition with EOExtension.ext(band)"
+    "the bands of the Item, Asset or ItemAssetDefinition with EOExtension.ext(band) "
+    "instead, e.g. asset.bands[0].ext.eo.common_name"
 )
-_SUMMARY_REPLACEMENT = "the bands summary with eo: prefixed fields"
+_SUMMARY_REPLACEMENT = (
+    "the bands summary with eo: prefixed fields instead, "
+    'e.g. collection.summaries.get_list("bands")'
+)
 
 
-def _warn_v1_bands_deprecated(name: str, replacement: str) -> None:
-    warnings.warn(
-        f"{name} is deprecated and will be removed in a future version. "
-        f"Use {replacement} instead.",
-        DeprecationWarning,
-        stacklevel=3,
+def _v1_bands_removed(name: str, replacement: str) -> str:
+    return (
+        f"{name} was removed with eo v2.0.0, which moved eo:bands to bands. "
+        f"Use {replacement}."
     )
 
 
@@ -350,33 +352,6 @@ def _to_v1_bands(bands: list[pystac.Band] | None) -> list[Band] | None:
     return v1_bands
 
 
-def _from_v1_bands(
-    bands: list[Band], existing: list[pystac.Band] | None
-) -> list[pystac.Band]:
-    """Converts v1.1 :class:`Band` objects to common bands with ``eo:`` fields.
-
-    If ``existing`` has as many bands, its fields other than ``name``,
-    ``description`` and ``eo:`` fields are kept, by index.
-    """
-    new = [
-        {PREFIX + k if k in V1_BAND_FIELDS else k: v for k, v in band.to_dict().items()}
-        for band in bands
-    ]
-    if existing is not None and len(existing) == len(new):
-        new = [
-            {
-                **{
-                    k: v
-                    for k, v in old.to_dict().items()
-                    if k not in {"name", "description"} and not k.startswith(PREFIX)
-                },
-                **band,
-            }
-            for old, band in zip(existing, new)
-        ]
-    return [pystac.Band.from_dict(band) for band in new]
-
-
 class EOExtension(
     Generic[T],
     PropertiesExtension,
@@ -409,75 +384,42 @@ class EOExtension(
         :class:`~pystac.Item` or :class:`~pystac.Asset`.
 
         Args:
-            bands : Deprecated, see :attr:`bands`. A list of available bands where
-                each item is a :class:`~Band` object. If given, requires at least one
-                band.
+            bands : Removed, see :attr:`bands`. Must be ``None``.
             cloud_cover : The estimate of cloud cover as a percentage
                 (0-100) of the entire scene. If not available the field should not
                 be provided.
             snow_cover : The estimate of snow cover as a percentage
                 (0-100) of the entire scene. If not available the field should not
                 be provided.
+
+        Raises:
+            TypeError : If ``bands`` is given.
         """
         if bands is not None:
-            _warn_v1_bands_deprecated(
-                "The bands argument of EOExtension.apply", _BANDS_REPLACEMENT
+            raise TypeError(
+                _v1_bands_removed(
+                    "The bands argument of EOExtension.apply", _BANDS_REPLACEMENT
+                )
             )
-        self._set_bands(bands)
         self.cloud_cover = validated_percentage(cloud_cover)
         self.snow_cover = validated_percentage(snow_cover)
 
     @property
-    def bands(self) -> list[Band] | None:
-        """Gets or sets a list of available bands where each item is a :class:`~Band`
-        object (or ``None`` if no bands have been set). If not available the field
-        should not be provided.
+    def bands(self) -> NoReturn:
+        """Removed. eo v2.0.0 moved ``eo:bands`` to ``bands``.
 
-        .. deprecated:: 2.0.0
-            eo v2.0.0 removed ``eo:bands``. Use the ``bands`` of the
-            :class:`~pystac.Item`, :class:`~pystac.Asset` or
-            :class:`~pystac.ItemAssetDefinition` with ``EOExtension.ext(band)``.
+        Use the ``bands`` of the :class:`~pystac.Item`, :class:`~pystac.Asset` or
+        :class:`~pystac.ItemAssetDefinition` with ``EOExtension.ext(band)``, e.g.
+        ``asset.bands[0].ext.eo.common_name``.
 
-        Reads ``eo:bands`` (eo v1) if it is set. Otherwise, returns copies of the
-        object's own common bands (e.g. :attr:`~pystac.Asset.bands`, not inherited
-        from its owner) if they have a ``name``, ``description`` or ``eo:`` field
-        (eo v2); changes to those copies are not kept.
-
-        Setting this property on an Item, Asset or Item Asset Definition writes the
-        common bands, with ``eo:`` prefixed fields, and removes ``eo:bands``. If
-        there already are as many common bands, their non-eo fields are kept.
-        Setting ``None`` only removes ``eo:bands``.
+        Raises:
+            AttributeError : Always, when getting or setting.
         """
-        _warn_v1_bands_deprecated("EOExtension.bands", _BANDS_REPLACEMENT)
-        return self._get_bands()
+        raise AttributeError(_v1_bands_removed("EOExtension.bands", _BANDS_REPLACEMENT))
 
     @bands.setter
-    def bands(self, v: list[Band] | None) -> None:
-        _warn_v1_bands_deprecated("EOExtension.bands", _BANDS_REPLACEMENT)
-        self._set_bands(v)
-
-    def _set_bands(self, v: list[Band] | None) -> None:
-        if v is None or not self._has_common_bands:
-            self._set_property(
-                BANDS_PROP, map_opt(lambda bands: [b.to_dict() for b in bands], v)
-            )
-            return
-        self._set_property(BANDS_PROP, None)
-        self._set_common_bands(_from_v1_bands(v, self._get_common_bands()))
-
-    _has_common_bands: bool = False
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return None
-
-    def _set_common_bands(self, bands: list[pystac.Band]) -> None:
-        raise NotImplementedError
-
-    def _get_bands(self) -> list[Band] | None:
-        bands = self._get_property(BANDS_PROP, list[dict[str, Any]])
-        if bands is not None:
-            return [Band(b) for b in bands]
-        return _to_v1_bands(self._get_common_bands())
+    def bands(self, v: list[Band] | None) -> NoReturn:
+        raise AttributeError(_v1_bands_removed("EOExtension.bands", _BANDS_REPLACEMENT))
 
     @property
     def cloud_cover(self) -> float | None:
@@ -616,30 +558,9 @@ class ItemEOExtension(EOExtension[pystac.Item]):
     properties: dict[str, Any]
     """The :class:`~pystac.Item` properties, including extension properties."""
 
-    _has_common_bands = True
-
     def __init__(self, item: pystac.Item):
         self.item = item
         self.properties = item.properties
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return self.item.bands
-
-    def _set_common_bands(self, bands: list[pystac.Band]) -> None:
-        self.item.bands = bands
-
-    def _get_bands(self) -> list[Band] | None:
-        """Get or sets a list of :class:`~pystac.Band` objects that represent
-        the available bands.
-        """
-        if (bands := super()._get_bands()) is not None:
-            return bands
-
-        # get assets with bands even if not in item
-        asset_bands: list[Band] = []
-        for asset in self.item.assets.values():
-            asset_bands.extend(AssetEOExtension(asset)._get_bands() or [])
-        return asset_bands or None
 
     def get_assets(
         self,
@@ -696,17 +617,9 @@ class AssetEOExtension(EOExtension[pystac.Asset]):
     """If present, this will be a list containing 1 dictionary representing the
     properties of the owning :class:`~pystac.Item`."""
 
-    _has_common_bands = True
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return _own_bands(self.asset)
-
-    def _set_common_bands(self, bands: list[pystac.Band]) -> None:
-        self.asset.bands = bands
-
     def _get_bands(self) -> list[Band] | None:
         if BANDS_PROP not in self.properties:
-            return _to_v1_bands(self._get_common_bands())
+            return _to_v1_bands(_own_bands(self.asset))
         return list(
             map(
                 lambda band: Band(band),
@@ -728,14 +641,6 @@ class AssetEOExtension(EOExtension[pystac.Asset]):
 class ItemAssetsEOExtension(EOExtension[pystac.ItemAssetDefinition]):
     properties: dict[str, Any]
     asset_defn: pystac.ItemAssetDefinition
-
-    _has_common_bands = True
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return self.asset_defn.bands
-
-    def _set_common_bands(self, bands: list[pystac.Band]) -> None:
-        self.asset_defn.bands = bands
 
     def __init__(self, item_asset: pystac.ItemAssetDefinition):
         self.asset_defn = item_asset
@@ -772,41 +677,21 @@ class SummariesEOExtension(SummariesExtension):
     """
 
     @property
-    def bands(self) -> list[Band] | None:
-        """Get or sets the summary of :attr:`EOExtension.bands` values
-        for this Collection.
+    def bands(self) -> NoReturn:
+        """Removed. eo v2.0.0 moved the ``eo:bands`` summary to the ``bands``
+        summary, with ``eo:`` prefixed fields.
 
-        .. deprecated:: 2.0.0
-            eo v2.0.0 removed ``eo:bands``. Use the ``bands`` summary with
-            ``eo:`` prefixed fields.
-
-        Reads the ``eo:bands`` summary (eo v1) if it is set. Otherwise, returns
-        copies of the ``bands`` summary if a band has a ``name``, ``description`` or
-        ``eo:`` field (eo v2); changes to those copies are not kept.
-
-        Setting this property writes the ``bands`` summary, with ``eo:`` prefixed
-        fields, and removes the ``eo:bands`` summary. If the ``bands`` summary
-        already has as many bands, their non-eo fields are kept. Setting ``None``
-        only removes the ``eo:bands`` summary.
+        Raises:
+            AttributeError : Always, when getting or setting.
         """
-        _warn_v1_bands_deprecated("SummariesEOExtension.bands", _SUMMARY_REPLACEMENT)
-        bands = self.summaries.get_list(BANDS_PROP)
-        if bands is not None:
-            return [Band(b) for b in bands]
-        return _to_v1_bands(self._get_common_bands())
+        raise AttributeError(
+            _v1_bands_removed("SummariesEOExtension.bands", _SUMMARY_REPLACEMENT)
+        )
 
     @bands.setter
-    def bands(self, v: list[Band] | None) -> None:
-        _warn_v1_bands_deprecated("SummariesEOExtension.bands", _SUMMARY_REPLACEMENT)
-        self._set_summary(BANDS_PROP, None)
-        if v is not None:
-            bands = _from_v1_bands(v, self._get_common_bands())
-            self._set_summary("bands", [b.to_dict() for b in bands])
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return map_opt(
-            lambda bands: [pystac.Band.from_dict(b) for b in bands],
-            self.summaries.get_list("bands"),
+    def bands(self, v: list[Band] | None) -> NoReturn:
+        raise AttributeError(
+            _v1_bands_removed("SummariesEOExtension.bands", _SUMMARY_REPLACEMENT)
         )
 
     @property

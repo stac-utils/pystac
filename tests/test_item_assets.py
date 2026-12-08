@@ -166,7 +166,6 @@ class TestAssetDefinition:
         assert asset_definition.owner == landsat8_collection
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_extra_fields(collection: Collection) -> None:
     asset_definition = ItemAssetDefinition.create(
         title=None,
@@ -185,8 +184,6 @@ def test_extra_fields(collection: Collection) -> None:
     assert asset.extra_fields["raster:bands"] == [{"nodata": 42}]
 
     collection.item_assets["data"].ext.add("raster")
-    assert (bands := collection.item_assets["data"].ext.raster.bands)
-    assert bands[0].nodata == 42
 
     assert collection.item_assets["data"].ext.has("raster")
     assert collection.ext.has("raster")
@@ -323,7 +320,6 @@ def test_item_assets_extension_is_deprecated() -> None:
     item_asset_ext.item_assets["thumbnail"] = asset_definition
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_item_assets_extension_asset_definition_is_deprecated() -> None:
     with pytest.warns(
         DeprecationWarning, match="Please use ``pystac.ItemAssetDefinition``"
@@ -345,6 +341,5 @@ def test_item_assets_extension_asset_definition_is_deprecated() -> None:
         )
 
     assert asset_definition.title == "Coastal Band (B1)"
-    assert asset_definition.ext.eo.bands
-    assert asset_definition.ext.eo.bands[0].name == "B1"
+    assert asset_definition.properties["eo:bands"][0]["name"] == "B1"
     assert asset_definition.owner is None
