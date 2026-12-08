@@ -86,95 +86,53 @@ def test_validate_eo() -> None:
     item2.validate()
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_bands() -> None:
     item = pystac.Item.from_file(BANDS_IN_ITEM_URI)
 
     # Get
     assert "eo:bands" not in item.properties
     assert item.bands is None
-    assert item.assets["analytic"].bands is not None
-    bands = EOExtension.ext(item).bands
-    assert bands is not None
-    assert list(map(lambda x: x.name, bands)) == ["band1", "band2", "band3", "band4"]
+    bands = get_opt(item.assets["analytic"].bands)
+    assert [band.name for band in bands] == ["band1", "band2", "band3", "band4"]
 
     # Set
-    new_bands = [
-        Band.create(name="red", description=Band.band_description("red")),
-        Band.create(name="green", description=Band.band_description("green")),
-        Band.create(name="blue", description=Band.band_description("blue")),
-    ]
+    new_bands = []
+    for common_name in ["red", "green", "blue"]:
+        band = pystac.Band(
+            name=common_name, description=Band.band_description(common_name)
+        )
+        EOExtension.ext(band).common_name = common_name
+        new_bands.append(band)
 
-    EOExtension.ext(item).bands = new_bands
-    assert item.bands is not None
-    assert "Common name: red, Range: 0.6 to 0.7" == item.bands[0].description
-    assert len(EOExtension.ext(item).bands or []) == 3
+    item.bands = new_bands
+    assert "Common name: red, Range: 0.6 to 0.7" == get_opt(item.bands)[0].description
+    assert item.to_dict()["properties"]["bands"][0]["eo:common_name"] == "red"
     item.validate()
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_asset_bands_s2() -> None:
     item = pystac.Item.from_file(S2_ITEM_URI)
-    mtd_asset = item.get_assets()["mtd"]
-    assert EOExtension.ext(mtd_asset).bands is None
+    assert item.get_assets()["mtd"].bands is None
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_asset_bands() -> None:
     item = pystac.Item.from_file(LANDSAT_EXAMPLE_URI)
 
     # Get
+    b1_bands = get_opt(item.assets["B1"].bands)
+    assert len(b1_bands) == 1
+    assert b1_bands[0].name == "B1"
+    assert EOExtension.ext(b1_bands[0]).solar_illumination == 2000
 
-    b1_asset = item.assets["B1"]
-    asset_bands = EOExtension.ext(b1_asset).bands
-    assert asset_bands is not None
-    assert len(asset_bands) == 1
-    assert asset_bands[0].name == "B1"
-    assert asset_bands[0].solar_illumination == 2000
-
-    index_asset = item.assets["index"]
-    asset_bands = EOExtension.ext(index_asset).bands
-    assert asset_bands is None
-
-    # No asset specified
-    item_bands = EOExtension.ext(item).bands
-    assert item_bands is not None
+    assert item.assets["index"].bands is None
 
     # Set
-    b2_asset = item.assets["B2"]
-    assert get_opt(EOExtension.ext(b2_asset).bands)[0].name == "B2"
-    EOExtension.ext(b2_asset).bands = EOExtension.ext(b1_asset).bands
-
-    new_b2_asset_bands = EOExtension.ext(item.assets["B2"]).bands
-
-    assert get_opt(new_b2_asset_bands)[0].name == "B1"
+    b2_band = get_opt(item.assets["B2"].bands)[0]
+    assert b2_band.name == "B2"
+    EOExtension.ext(b2_band).solar_illumination = 1900
+    assert item.assets["B2"].to_dict()["bands"][0]["eo:solar_illumination"] == 1900
 
     item.validate()
-
-    # Check adding a new asset
-    new_bands = [
-        Band.create(
-            name="red",
-            description=Band.band_description("red"),
-            solar_illumination=1900,
-        ),
-        Band.create(
-            name="green",
-            description=Band.band_description("green"),
-            solar_illumination=1950,
-        ),
-        Band.create(
-            name="blue",
-            description=Band.band_description("blue"),
-            solar_illumination=2000,
-        ),
-    ]
-    asset = pystac.Asset(href="some/path.tif", media_type=pystac.MediaType.GEOTIFF)
-    EOExtension.ext(asset).bands = new_bands
-    item.add_asset("test", asset)
-
-    assert len(item.assets["test"].bands or []) == 3
-    assert "eo:bands" not in item.assets["test"].extra_fields
 
 
 def test_cloud_cover() -> None:
@@ -203,7 +161,6 @@ def test_cloud_cover() -> None:
     item.validate()
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_summaries() -> None:
     col = pystac.Collection.from_file(EO_COLLECTION_URI)
     eo_summaries = EOExtension.summaries(col)
@@ -220,19 +177,12 @@ def test_summaries() -> None:
     assert snow_cover_summaries.minimum == 0.0
     assert snow_cover_summaries.maximum == 80.0
 
-    bands = eo_summaries.bands
-    assert bands is not None
-    assert len(bands) == 11
-
     # Set
 
     eo_summaries.cloud_cover = RangeSummary(1.0, 2.0)
     eo_summaries.snow_cover = RangeSummary(4.0, 23)
-    eo_summaries.bands = [Band.create(name="test")]
 
     col_dict = col.to_dict()
-    assert "eo:bands" not in col_dict["summaries"]
-    assert col_dict["summaries"]["bands"] == [{"name": "test"}]
     assert col_dict["summaries"]["eo:cloud_cover"]["minimum"] == 1.0
     assert col_dict["summaries"]["eo:snow_cover"]["minimum"] == 4.0
 
@@ -262,16 +212,15 @@ def test_read_pre_09_fields_into_common_metadata() -> None:
     assert eo_item.common_metadata.instruments == ["oli_tirs"]
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_reads_asset_bands_in_pre_1_0_version() -> None:
     item = pystac.Item.from_file(
         str(DATA_FILES / "examples/0.9.0/item-spec/examples/landsat8-sample.json")
     )
 
-    bands = EOExtension.ext(item.assets["B9"]).bands
+    bands = get_opt(item.assets["B9"].bands)
 
-    assert len(bands or []) == 1
-    assert get_opt(bands)[0].common_name == "cirrus"
+    assert len(bands) == 1
+    assert EOExtension.ext(bands[0]).common_name == "cirrus"
 
 
 def test_reads_gsd_in_pre_1_0_version() -> None:
@@ -282,20 +231,15 @@ def test_reads_gsd_in_pre_1_0_version() -> None:
     assert eo_item.common_metadata.gsd == 30.0
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_item_apply() -> None:
     item = pystac.Item.from_file(LANDSAT_EXAMPLE_URI)
     eo_ext = EOExtension.ext(item)
-    test_band = Band.create(name="test")
 
     assert eo_ext.cloud_cover == 78
-    assert test_band not in (eo_ext.bands or [])
 
-    eo_ext.apply(bands=[test_band], cloud_cover=15)
-    assert eo_ext.bands is not None
-
-    assert test_band.to_dict() == eo_ext.bands[0].to_dict()
+    eo_ext.apply(cloud_cover=15, snow_cover=5)
     assert eo_ext.cloud_cover == 15
+    assert eo_ext.snow_cover == 5
 
 
 def test_extend_invalid_object() -> None:
@@ -488,11 +432,9 @@ def test_exception_should_include_hint_if_obj_is_collection(
         EOExtension.ext(collection)  # type:ignore
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_ext_syntax(ext_item: pystac.Item) -> None:
     assert ext_item.ext.eo.cloud_cover == 78
-    assert (bands := ext_item.assets["B1"].ext.eo.bands)
-    assert bands[0].name == "B1"
+    assert get_opt(ext_item.assets["B1"].bands)[0].ext.eo.common_name == "coastal"
 
 
 def test_ext_syntax_remove(ext_item: pystac.Item) -> None:
@@ -508,16 +450,10 @@ def test_ext_syntax_add(item: pystac.Item) -> None:
     assert isinstance(item.ext.eo, EOExtension)
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
-def test_required_property_missing(ext_item: pystac.Item) -> None:
+def test_required_property_missing() -> None:
     # https://github.com/stac-utils/pystac/issues/1402
-    d = ext_item.to_dict(include_self_link=False, transform_hrefs=False)
-    del d["assets"]["B1"]["bands"][0]["name"]
-    item = pystac.Item.from_dict(d)
-    bands = item.assets["B1"].ext.eo.bands
-    assert bands is not None
     with pytest.raises(RequiredPropertyMissing):
-        bands[0].name
+        Band({"common_name": "coastal"}).name
 
 
 def test_unnecessary_migrations_not_performed(ext_item: Item) -> None:
@@ -553,36 +489,10 @@ def test_band_extension() -> None:
     assert "eo:common_name" not in band.extra_fields
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
-def test_asset_bands_inherited_from_item_are_ignored(ext_item: pystac.Item) -> None:
+def test_get_assets_ignores_bands_inherited_from_item(ext_item: pystac.Item) -> None:
     ext_item.bands = [pystac.Band(name="B1", extra_fields={"eo:common_name": "x"})]
-    asset = ext_item.assets["thumbnail"]
-    assert asset.bands is ext_item.bands
-    assert EOExtension.ext(asset).bands is None
-
-
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
-def test_set_bands_keeps_other_band_fields(ext_item: pystac.Item) -> None:
-    asset = ext_item.assets["B1"]
-    asset.bands = [
-        pystac.Band(name="B1", unit="m", extra_fields={"eo:common_name": "coastal"})
-    ]
-    EOExtension.ext(asset).bands = [Band.create(name="B1x", common_name="blue")]
-    assert get_opt(asset.bands)[0].to_dict() == {
-        "name": "B1x",
-        "unit": "m",
-        "eo:common_name": "blue",
-    }
-
-
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
-def test_set_bands_on_item_writes_common_bands(ext_item: pystac.Item) -> None:
-    EOExtension.ext(ext_item).bands = [Band.create(name="B1", common_name="coastal")]
-    assert "eo:bands" not in ext_item.properties
-    assert get_opt(ext_item.bands)[0].to_dict() == {
-        "name": "B1",
-        "eo:common_name": "coastal",
-    }
+    assert ext_item.assets["thumbnail"].bands is ext_item.bands
+    assert "thumbnail" not in EOExtension.ext(ext_item).get_assets()  # type:ignore
 
 
 def test_migrates_v1_bands_in_stac_1_1_item(ext_item: pystac.Item) -> None:
@@ -637,7 +547,6 @@ def test_migration_removes_uri_without_eo_fields() -> None:
     assert get_opt(item.assets["data"].bands)[0].to_dict() == {"name": "B1"}
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
 def test_migrates_v1_summaries() -> None:
     col = pystac.Collection.from_file(EO_COLLECTION_URI)
     assert EOExtension.get_schema_uri() in col.stac_extensions
@@ -648,44 +557,27 @@ def test_migrates_v1_summaries() -> None:
         "eo:center_wavelength": 0.44,
         "eo:full_width_half_max": 0.02,
     }
-    assert get_opt(EOExtension.summaries(col).bands)[0].common_name == "coastal"
 
 
-@pytest.mark.filterwarnings("ignore:.*(bands|apply) is deprecated:DeprecationWarning")
-def test_set_summaries_bands_keeps_other_band_fields() -> None:
-    col = pystac.Collection.from_file(EO_COLLECTION_URI)
-    col.summaries.add("bands", [{"name": "B1", "data_type": "uint8"}])
-    EOExtension.summaries(col).bands = [Band.create(name="B1", common_name="coastal")]
-    assert col.summaries.get_list("bands") == [
-        {"name": "B1", "data_type": "uint8", "eo:common_name": "coastal"}
-    ]
-
-
-def test_v1_bands_accessors_are_deprecated(ext_item: pystac.Item) -> None:
+def test_v1_bands_accessors_raise(ext_item: pystac.Item) -> None:
     asset = ext_item.assets["B1"]
-    with pytest.deprecated_call(match="EOExtension.bands is deprecated"):
+    with pytest.raises(AttributeError, match="EOExtension.bands was removed"):
         EOExtension.ext(asset).bands
-    with pytest.deprecated_call(match="EOExtension.bands is deprecated"):
+    with pytest.raises(AttributeError, match="EOExtension.bands was removed"):
         EOExtension.ext(asset).bands = [Band.create(name="B1")]
-    with pytest.deprecated_call(match="bands argument of EOExtension.apply"):
+    with pytest.raises(TypeError, match="bands argument of EOExtension.apply"):
         EOExtension.ext(asset).apply(bands=[Band.create(name="B1")])
     col = pystac.Collection.from_file(EO_COLLECTION_URI)
-    with pytest.deprecated_call(match="SummariesEOExtension.bands is deprecated"):
+    with pytest.raises(AttributeError, match="SummariesEOExtension.bands was removed"):
         EOExtension.summaries(col).bands
+    with pytest.raises(AttributeError, match="SummariesEOExtension.bands was removed"):
+        EOExtension.summaries(col).bands = [Band.create(name="B1")]
+    assert "eo:bands" not in asset.extra_fields
+    assert get_opt(asset.bands)[0].name == "B1"
 
 
-def test_apply_without_bands_is_not_deprecated(ext_item: pystac.Item) -> None:
-    EOExtension.ext(ext_item).apply(cloud_cover=1.0)
-    assert EOExtension.ext(ext_item).cloud_cover == 1.0
-
-
-@pytest.mark.filterwarnings("ignore:.*bands is deprecated:DeprecationWarning")
-def test_set_v1_bands_prefixes_only_eo_fields(ext_item: pystac.Item) -> None:
-    asset = ext_item.assets["B1"]
-    asset.bands = None
-    EOExtension.ext(asset).bands = [
-        Band({"name": "B1", "common_name": "coastal", "gsd": 30})
-    ]
-    assert asset.extra_fields["bands"] == [
-        {"name": "B1", "eo:common_name": "coastal", "gsd": 30}
-    ]
+def test_v1_bands_error_shows_new_approach(ext_item: pystac.Item) -> None:
+    with pytest.raises(
+        AttributeError, match=r"asset\.bands\[0\]\.ext\.eo\.common_name"
+    ):
+        ext_item.assets["B1"].ext.eo.bands

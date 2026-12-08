@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Iterable
 from typing import (
     Any,
     Generic,
     Literal,
+    NoReturn,
     TypeVar,
     cast,
 )
@@ -49,7 +49,6 @@ SPATIAL_RESOLUTION_PROP = PREFIX + "spatial_resolution"
 SCALE_PROP = PREFIX + "scale"
 OFFSET_PROP = PREFIX + "offset"
 HISTOGRAM_PROP = PREFIX + "histogram"
-V1_COMMON_BAND_FIELDS = {"nodata", "data_type", "statistics", "unit"}
 V1_BAND_FIELDS = {
     "sampling",
     "bits_per_sample",
@@ -495,71 +494,20 @@ class RasterBand:
 
 
 _BANDS_REPLACEMENT = (
-    "the bands of the Asset or ItemAssetDefinition with RasterExtension.ext(band)"
+    "the bands of the Asset or ItemAssetDefinition with RasterExtension.ext(band) "
+    "instead, e.g. asset.bands[0].ext.raster.scale"
 )
-_SUMMARY_REPLACEMENT = "the bands summary with raster: prefixed fields"
+_SUMMARY_REPLACEMENT = (
+    "the bands summary with raster: prefixed fields instead, "
+    'e.g. collection.summaries.get_list("bands")'
+)
 
 
-def _warn_v1_bands_deprecated(name: str, replacement: str) -> None:
-    warnings.warn(
-        f"{name} is deprecated and will be removed in a future version. "
-        f"Use {replacement} instead.",
-        DeprecationWarning,
-        stacklevel=3,
+def _v1_bands_removed(name: str, replacement: str) -> str:
+    return (
+        f"{name} was removed with raster v2.0.0, which moved raster:bands to "
+        f"bands. Use {replacement}."
     )
-
-
-def _own_bands(asset: pystac.Asset) -> list[pystac.Band] | None:
-    bands = asset.bands
-    if asset.owner is not None and bands is asset.owner.bands:
-        return None
-    return bands
-
-
-def _to_v1_bands(bands: list[pystac.Band] | None) -> list[RasterBand] | None:
-    """Converts common bands to v1.1 :class:`RasterBand` copies, or returns
-    ``None`` if the bands only have ``name``, ``description`` and ``eo:`` fields.
-
-    Those fields are dropped; ``raster:`` fields lose their prefix.
-    """
-    band_dicts = [
-        {
-            k.removeprefix(PREFIX): v
-            for k, v in band.to_dict().items()
-            if k not in {"name", "description"} and not k.startswith("eo:")
-        }
-        for band in bands or []
-    ]
-    if not any(band_dicts):
-        return None
-    return [RasterBand(band) for band in band_dicts]
-
-
-def _from_v1_bands(
-    bands: list[RasterBand], existing: list[pystac.Band] | None
-) -> list[pystac.Band]:
-    """Converts v1.1 :class:`RasterBand` objects to common bands with raster fields.
-
-    If ``existing`` has as many bands, its fields other than raster fields are kept,
-    by index.
-    """
-    new = [
-        {PREFIX + k if k in V1_BAND_FIELDS else k: v for k, v in band.to_dict().items()}
-        for band in bands
-    ]
-    if existing is not None and len(existing) == len(new):
-        new = [
-            {
-                **{
-                    k: v
-                    for k, v in old.to_dict().items()
-                    if k not in V1_COMMON_BAND_FIELDS and not k.startswith(PREFIX)
-                },
-                **band,
-            }
-            for old, band in zip(existing, new)
-        ]
-    return [pystac.Band.from_dict(band) for band in new]
 
 
 class RasterExtension(
@@ -586,72 +534,34 @@ class RasterExtension(
     properties: dict[str, Any]
     """The :class:`~pystac.Asset` fields, including extension properties."""
 
-    def apply(self, bands: list[RasterBand]) -> None:
-        """Applies raster extension properties to the extended :class:`pystac.Item` or
-        :class:`pystac.Asset`.
+    def apply(self, bands: list[RasterBand]) -> NoReturn:
+        """Removed, see :attr:`bands`.
 
-        .. deprecated:: 2.0.0
-            See :attr:`bands`.
-
-        Args:
-            bands : a list of :class:`RasterBand` objects that represent
-                the available raster bands.
+        Raises:
+            TypeError : Always.
         """
-        _warn_v1_bands_deprecated("RasterExtension.apply", _BANDS_REPLACEMENT)
-        self._set_bands(bands)
+        raise TypeError(_v1_bands_removed("RasterExtension.apply", _BANDS_REPLACEMENT))
 
     @property
-    def bands(self) -> list[RasterBand] | None:
-        """Gets or sets a list of available bands where each item is a
-        :class:`~RasterBand` object (or ``None`` if no bands have been set). If not
-        available the field should not be provided.
+    def bands(self) -> NoReturn:
+        """Removed. raster v2.0.0 moved ``raster:bands`` to ``bands``.
 
-        .. deprecated:: 2.0.0
-            raster v2.0.0 removed ``raster:bands``. Use the ``bands`` of the
-            :class:`~pystac.Asset` or :class:`~pystac.ItemAssetDefinition` with
-            ``RasterExtension.ext(band)``.
+        Use the ``bands`` of the :class:`~pystac.Asset` or
+        :class:`~pystac.ItemAssetDefinition` with ``RasterExtension.ext(band)``,
+        e.g. ``asset.bands[0].ext.raster.scale``.
 
-        Reads ``raster:bands`` (raster v1) if it is set. Otherwise, returns copies
-        of the object's own common bands (e.g. :attr:`~pystac.Asset.bands`, not
-        inherited from its owner) if they have fields other than ``name``,
-        ``description`` and ``eo:`` fields (raster v2); changes to those copies are
-        not kept.
-
-        Setting this property on an Asset or Item Asset Definition writes the common
-        bands, with ``raster:`` prefixed fields, and removes ``raster:bands``. If
-        there already are as many common bands, their non-raster fields are kept.
-        Setting ``None`` only removes ``raster:bands``.
+        Raises:
+            AttributeError : Always, when getting or setting.
         """
-        _warn_v1_bands_deprecated("RasterExtension.bands", _BANDS_REPLACEMENT)
-        return self._get_bands()
+        raise AttributeError(
+            _v1_bands_removed("RasterExtension.bands", _BANDS_REPLACEMENT)
+        )
 
     @bands.setter
-    def bands(self, v: list[RasterBand] | None) -> None:
-        _warn_v1_bands_deprecated("RasterExtension.bands", _BANDS_REPLACEMENT)
-        self._set_bands(v)
-
-    def _set_bands(self, v: list[RasterBand] | None) -> None:
-        if v is None or not self._has_common_bands:
-            self._set_property(
-                BANDS_PROP, map_opt(lambda bands: [b.to_dict() for b in bands], v)
-            )
-            return
-        self._set_property(BANDS_PROP, None)
-        self._set_common_bands(_from_v1_bands(v, self._get_common_bands()))
-
-    _has_common_bands: bool = False
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return None
-
-    def _set_common_bands(self, bands: list[pystac.Band]) -> None:
-        raise NotImplementedError
-
-    def _get_bands(self) -> list[RasterBand] | None:
-        bands = self._get_property(BANDS_PROP, list[dict[str, Any]])
-        if bands is None:
-            return _to_v1_bands(self._get_common_bands())
-        return [RasterBand(b) for b in bands]
+    def bands(self, v: list[RasterBand] | None) -> NoReturn:
+        raise AttributeError(
+            _v1_bands_removed("RasterExtension.bands", _BANDS_REPLACEMENT)
+        )
 
     @property
     def sampling(self) -> Sampling | None:
@@ -784,14 +694,6 @@ class ItemRasterExtension(RasterExtension[pystac.Item]):
         self.item = item
         self.properties = item.properties
 
-    _has_common_bands = True
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return self.item.bands
-
-    def _set_common_bands(self, bands: list[pystac.Band]) -> None:
-        self.item.bands = bands
-
     def __repr__(self) -> str:
         return f"<ItemRasterExtension Item id={self.item.id}>"
 
@@ -817,14 +719,6 @@ class AssetRasterExtension(RasterExtension[pystac.Asset]):
         if asset.owner and isinstance(asset.owner, pystac.Item):
             self.additional_read_properties = [asset.owner.properties]
 
-    _has_common_bands = True
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return _own_bands(self.asset)
-
-    def _set_common_bands(self, bands: list[pystac.Band]) -> None:
-        self.asset.bands = bands
-
     def __repr__(self) -> str:
         return f"<AssetRasterExtension Asset href={self.asset_href}>"
 
@@ -841,14 +735,6 @@ class ItemAssetsRasterExtension(RasterExtension[pystac.ItemAssetDefinition]):
     def __init__(self, item_asset: pystac.ItemAssetDefinition):
         self.properties = item_asset.properties
         self.asset_definition = item_asset
-
-    _has_common_bands = True
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return self.asset_definition.bands
-
-    def _set_common_bands(self, bands: list[pystac.Band]) -> None:
-        self.asset_definition.bands = bands
 
     def __repr__(self) -> str:
         return "<ItemAssetsRasterExtension AssetDefinition={}>".format(
@@ -886,46 +772,21 @@ class SummariesRasterExtension(SummariesExtension):
     """
 
     @property
-    def bands(self) -> list[RasterBand] | None:
-        """Get or sets a list of :class:`RasterBand` objects that represent
-        the available bands.
+    def bands(self) -> NoReturn:
+        """Removed. raster v2.0.0 moved the ``raster:bands`` summary to the
+        ``bands`` summary, with ``raster:`` prefixed fields.
 
-        .. deprecated:: 2.0.0
-            raster v2.0.0 removed ``raster:bands``. Use the ``bands`` summary with
-            ``raster:`` prefixed fields.
-
-        Reads the ``raster:bands`` summary (raster v1) if it is set. Otherwise,
-        returns copies of the ``bands`` summary if a band has fields other than
-        ``name``, ``description`` and ``eo:`` fields (raster v2); changes to those
-        copies are not kept.
-
-        Setting this property writes the ``bands`` summary, with ``raster:``
-        prefixed fields, and removes the ``raster:bands`` summary. If the ``bands``
-        summary already has as many bands, their non-raster fields are kept. Setting
-        ``None`` only removes the ``raster:bands`` summary.
+        Raises:
+            AttributeError : Always, when getting or setting.
         """
-        _warn_v1_bands_deprecated(
-            "SummariesRasterExtension.bands", _SUMMARY_REPLACEMENT
+        raise AttributeError(
+            _v1_bands_removed("SummariesRasterExtension.bands", _SUMMARY_REPLACEMENT)
         )
-        bands = self.summaries.get_list(BANDS_PROP)
-        if bands is not None:
-            return [RasterBand(b) for b in bands]
-        return _to_v1_bands(self._get_common_bands())
 
     @bands.setter
-    def bands(self, v: list[RasterBand] | None) -> None:
-        _warn_v1_bands_deprecated(
-            "SummariesRasterExtension.bands", _SUMMARY_REPLACEMENT
-        )
-        self._set_summary(BANDS_PROP, None)
-        if v is not None:
-            bands = _from_v1_bands(v, self._get_common_bands())
-            self._set_summary("bands", [b.to_dict() for b in bands])
-
-    def _get_common_bands(self) -> list[pystac.Band] | None:
-        return map_opt(
-            lambda bands: [pystac.Band.from_dict(b) for b in bands],
-            self.summaries.get_list("bands"),
+    def bands(self, v: list[RasterBand] | None) -> NoReturn:
+        raise AttributeError(
+            _v1_bands_removed("SummariesRasterExtension.bands", _SUMMARY_REPLACEMENT)
         )
 
 

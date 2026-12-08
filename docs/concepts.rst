@@ -901,10 +901,17 @@ If the bands can't be merged without changing their meaning, e.g. because ``eo:b
 and ``raster:bands`` have a different number of bands or different names, the object is
 left unchanged, declares version 1.1.0 of the extension, and a warning is emitted.
 
-The ``bands`` properties of the eo and raster extensions, their summaries and the
-``bands`` argument of :meth:`EOExtension.apply
-<pystac.extensions.eo.EOExtension.apply>` are deprecated. They still return and accept
-the version 1 band classes. Use ``bands`` and the ``ext`` method on each band instead.
+The ``bands`` properties of the eo and raster extensions and their summaries raise an
+:class:`AttributeError`. :meth:`RasterExtension.apply
+<pystac.extensions.raster.RasterExtension.apply>` and the ``bands`` argument of
+:meth:`EOExtension.apply <pystac.extensions.eo.EOExtension.apply>` raise a
+:class:`TypeError`. Use ``bands`` and the ``ext`` method on each band instead:
+
+.. code-block:: python
+
+   band = item.assets["B04"].bands[0]
+   band.ext.eo.common_name = "red"
+   band.ext.raster.scale = 0.0001
 
 Manipulating STACs
 ==================
