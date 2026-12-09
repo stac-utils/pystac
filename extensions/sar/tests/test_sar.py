@@ -14,6 +14,7 @@ from pystac.extensions.sar import (
     FrequencyBand,
     ObservationDirection,
     Polarization,
+    SarAssetRole,
     SarExtension,
 )
 from pystac.summaries import RangeSummary
@@ -385,3 +386,29 @@ def test_summaries_observation_direction(collection: pystac.Collection) -> None:
     summaries_dict = collection.to_dict()["summaries"]
 
     assert summaries_dict["sar:observation_direction"] == observation_direction_list
+
+
+def test_asset_roles() -> None:
+    expected_roles = {
+        SarAssetRole.AMPLITUDE: "amplitude",
+        SarAssetRole.BETA0: "beta0",
+        SarAssetRole.COVMAT: "covmat",
+        SarAssetRole.DATE_OFFSET: "date-offset",
+        SarAssetRole.ELLIPSOID_INCIDENCE_ANGLE: "ellipsoid-incidence-angle",
+        SarAssetRole.GAMMA0: "gamma0",
+        SarAssetRole.LOCAL_INCIDENCE_ANGLE: "local-incidence-angle",
+        SarAssetRole.MAGNITUDE: "magnitude",
+        SarAssetRole.NOISE_POWER: "noise-power",
+        SarAssetRole.PRD: "prd",
+        SarAssetRole.SIGMA0: "sigma0",
+    }
+    assert len(SarAssetRole) == len(expected_roles)
+    for role, value in expected_roles.items():
+        assert role == value
+
+    asset = pystac.Asset(
+        href="https://example.com/sar.tif",
+        roles=[SarAssetRole.SIGMA0, SarAssetRole.LOCAL_INCIDENCE_ANGLE],
+    )
+    assert asset.has_role(SarAssetRole.SIGMA0)
+    assert asset.to_dict()["roles"] == ["sigma0", "local-incidence-angle"]

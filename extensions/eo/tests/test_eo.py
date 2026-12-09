@@ -7,7 +7,13 @@ from pytest_pystac.plugin import assert_to_from_dict
 import pystac
 from pystac import ExtensionTypeError, Item
 from pystac.errors import ExtensionNotImplemented, RequiredPropertyMissing
-from pystac.extensions.eo import PREFIX, SNOW_COVER_PROP, Band, EOExtension
+from pystac.extensions.eo import (
+    PREFIX,
+    SNOW_COVER_PROP,
+    Band,
+    EOAssetRole,
+    EOExtension,
+)
 from pystac.extensions.projection import ProjectionExtension
 from pystac.summaries import RangeSummary
 from pystac.utils import get_opt
@@ -519,3 +525,23 @@ def test_unnecessary_migrations_not_performed(ext_item: Item) -> None:
     assert len(item.assets) == len(migrated_item.assets)
     for key, value in item.assets.items():
         assert value.to_dict() == migrated_item.assets[key].to_dict()
+
+
+def test_asset_roles() -> None:
+    expected_roles = {
+        EOAssetRole.CLOUD: "cloud",
+        EOAssetRole.CLOUD_SHADOW: "cloud-shadow",
+        EOAssetRole.REFLECTANCE: "reflectance",
+        EOAssetRole.SATURATION: "saturation",
+        EOAssetRole.TEMPERATURE: "temperature",
+    }
+    assert len(EOAssetRole) == len(expected_roles)
+    for role, value in expected_roles.items():
+        assert role == value
+
+    asset = pystac.Asset(
+        href="https://example.com/b1.tif",
+        roles=[EOAssetRole.REFLECTANCE, EOAssetRole.CLOUD_SHADOW],
+    )
+    assert asset.has_role(EOAssetRole.REFLECTANCE)
+    assert asset.to_dict()["roles"] == ["reflectance", "cloud-shadow"]

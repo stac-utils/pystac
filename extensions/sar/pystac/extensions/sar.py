@@ -70,6 +70,26 @@ class ObservationDirection(StringEnum):
     RIGHT = "right"
 
 
+class SarAssetRole(StringEnum):
+    """A list of asset roles defined in the SAR Extension.
+
+    See the :stac-ext:`SAR Extension Best Practices
+    <sar#best-practices>` documentation for details.
+    """
+
+    AMPLITUDE = "amplitude"
+    BETA0 = "beta0"
+    COVMAT = "covmat"
+    DATE_OFFSET = "date-offset"
+    ELLIPSOID_INCIDENCE_ANGLE = "ellipsoid-incidence-angle"
+    GAMMA0 = "gamma0"
+    LOCAL_INCIDENCE_ANGLE = "local-incidence-angle"
+    MAGNITUDE = "magnitude"
+    NOISE_POWER = "noise-power"
+    PRD = "prd"
+    SIGMA0 = "sigma0"
+
+
 class SarExtension(
     Generic[T],
     PropertiesExtension,
