@@ -438,14 +438,15 @@ if HAS_URLLIB3:
     from typing import cast
 
     from urllib3 import PoolManager
-    from urllib3.util import Retry
+    from urllib3.util import Retry, Timeout
 
     class RetryStacIO(DefaultStacIO):
         """A customized StacIO that retries requests, using
-        :py:class:`urllib3.util.retry.Retry`.
+        :py:class:`urllib3.util.retry.Retry`, with optional timeout configuration
+        using :py:class:`urllib3.util.timeout.Timeout`.
 
-        The headers are passed to :py:class:`DefaultStacIO`. If retry is not
-        provided, a default retry is used.
+        The headers are passed to :py:class:`DefaultStacIO`. If retry or timeout is not
+        provided, the corresponding urllib3 default is used.
 
         To use this class, you'll need to install PySTAC with urllib3:
 
@@ -460,12 +461,19 @@ if HAS_URLLIB3:
             headers: dict[str, str] | None = None,
             retry: Retry | None = None,
             migrate: bool = True,
+            timeout: Timeout | float | None = None,
         ):
             super().__init__(headers, migrate=migrate)
 
             self.retry = retry or Retry()
             """The :py:class:`urllib3.util.retry.Retry` to use with all reading network
             requests."""
+
+            self.timeout: Timeout | float = (
+                timeout if timeout is not None else Timeout()
+            )
+            """The :py:class:`urllib3.util.timeout.Timeout` or float (in seconds) to use
+            with all reading network requests."""
 
         def read_text_from_href(self, href: str) -> str:
             """Reads file as a UTF-8 string, with retry support.
@@ -488,6 +496,7 @@ if HAS_URLLIB3:
                             **self.headers,
                         },
                         retries=self.retry,  # type: ignore
+                        timeout=self.timeout,
                     )
                     if response.status >= 400:
                         raise HTTPError(
