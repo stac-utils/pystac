@@ -219,6 +219,44 @@ def test_retry_stac_io_raises_on_429(monkeypatch: MonkeyPatch) -> None:
         stac_io.read_text("http://localhost:5000")
 
 
+def test_retry_stac_io_timeout(monkeypatch: MonkeyPatch) -> None:
+    # https://github.com/stac-utils/pystac/issues/1515
+    pytest.importorskip("urllib3")
+    from urllib3 import PoolManager
+    from urllib3.util import Timeout
+
+    from pystac.stac_io import RetryStacIO
+
+    class FakeResponse:
+        status = 200
+        reason = "OK"
+        headers: dict[str, str] = {}
+        data = b'{"ok": true}'
+
+    captured_kwargs: dict[str, object] = {}
+
+    def fake_request(
+        self: PoolManager, *args: object, **kwargs: object
+    ) -> FakeResponse:
+        captured_kwargs.clear()
+        captured_kwargs.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr(PoolManager, "request", fake_request)
+
+    default_io = RetryStacIO()
+    assert isinstance(default_io.timeout, Timeout)
+    assert default_io.timeout.total is None
+    assert default_io.read_text("http://localhost:5000") == '{"ok": true}'
+    assert captured_kwargs["timeout"] is default_io.timeout
+
+    for custom_timeout in (10.0, 0.0, Timeout(connect=2.0, read=5.0)):
+        custom_io = RetryStacIO(timeout=custom_timeout)
+        assert custom_io.timeout is custom_timeout
+        assert custom_io.read_text("http://localhost:5000") == '{"ok": true}'
+        assert captured_kwargs["timeout"] is custom_timeout
+
+
 def test_save_http_href_errors(tmp_path: Path) -> None:
     catalog = pystac.Catalog(id="test-catalog", description="")
     catalog.set_self_href("http://pystac.test/catalog.json")
