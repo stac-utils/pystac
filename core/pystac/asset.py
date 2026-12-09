@@ -29,7 +29,8 @@ class Asset:
         media_type : Optional description of the media type. Registered Media Types
             are preferred. See :class:`~pystac.MediaType` for common media types.
         roles : Optional, Semantic roles (i.e. thumbnail, overview,
-            data, metadata) of the asset.
+            data, metadata) of the asset. See :class:`~pystac.AssetRole` for common
+            asset roles.
         extra_fields : Optional, additional fields for this asset. This is used
             by extensions as a way to serialize and deserialize properties on asset
             object JSON.
@@ -52,7 +53,7 @@ class Asset:
 
     roles: list[str] | None
     """Optional, Semantic roles (i.e. thumbnail, overview, data, metadata) of the
-    asset."""
+    asset. See :class:`~pystac.AssetRole` for common asset roles."""
 
     owner: Assets | None
     """The :class:`~pystac.Item` or :class:`~pystac.Collection` that this asset belongs

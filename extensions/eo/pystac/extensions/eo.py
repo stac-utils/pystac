@@ -21,7 +21,7 @@ from pystac.extensions.base import (
 from pystac.extensions.hooks import ExtensionHooks
 from pystac.serialization.identify import STACJSONDescription, STACVersionID
 from pystac.summaries import RangeSummary
-from pystac.utils import get_required, map_opt
+from pystac.utils import StringEnum, get_required, map_opt
 
 #: Generalized version of :class:`~pystac.Item`, :class:`~pystac.Asset`,
 #: pr :class:`~pystac.ItemAssetDefinition`
@@ -38,6 +38,20 @@ PREFIX: str = "eo:"
 BANDS_PROP: str = PREFIX + "bands"
 CLOUD_COVER_PROP: str = PREFIX + "cloud_cover"
 SNOW_COVER_PROP: str = PREFIX + "snow_cover"
+
+
+class EOAssetRole(StringEnum):
+    """A list of asset roles defined in the Electro-Optical Extension.
+
+    See the :stac-ext:`Electro-Optical Extension Best Practices
+    <eo#best-practices>` documentation for details.
+    """
+
+    CLOUD = "cloud"
+    CLOUD_SHADOW = "cloud-shadow"
+    REFLECTANCE = "reflectance"
+    SATURATION = "saturation"
+    TEMPERATURE = "temperature"
 
 
 def validated_percentage(v: float | None) -> float | None:

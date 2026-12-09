@@ -8,7 +8,7 @@ from pytest_pystac.plugin import assert_to_from_dict
 import pystac
 from pystac import ExtensionTypeError, Item
 from pystac.collection import Collection
-from pystac.extensions.view import ViewExtension
+from pystac.extensions.view import ViewAssetRole, ViewExtension
 from pystac.summaries import RangeSummary
 
 DATA_FILES = Path(__file__).resolve().parent / "data-files"
@@ -350,3 +350,27 @@ def test_summaries_adds_uri(collection: Collection) -> None:
 
     ViewExtension.remove_from(collection)
     assert ViewExtension.get_schema_uri() not in collection.stac_extensions
+
+
+def test_asset_roles() -> None:
+    expected_roles = {
+        ViewAssetRole.AZIMUTH: "azimuth",
+        ViewAssetRole.INCIDENCE_ANGLE: "incidence-angle",
+        ViewAssetRole.MOON_AZIMUTH: "moon-azimuth",
+        ViewAssetRole.MOON_ELEVATION: "moon-elevation",
+        ViewAssetRole.SUN_AZIMUTH: "sun-azimuth",
+        ViewAssetRole.SUN_ELEVATION: "sun-elevation",
+        ViewAssetRole.TERRAIN_ILLUMINATION: "terrain-illumination",
+        ViewAssetRole.TERRAIN_OCCLUSION: "terrain-occlusion",
+        ViewAssetRole.TERRAIN_SHADOW: "terrain-shadow",
+    }
+    assert len(ViewAssetRole) == len(expected_roles)
+    for role, value in expected_roles.items():
+        assert role == value
+
+    asset = pystac.Asset(
+        href="https://example.com/view.tif",
+        roles=[ViewAssetRole.INCIDENCE_ANGLE, ViewAssetRole.SUN_AZIMUTH],
+    )
+    assert asset.has_role(ViewAssetRole.INCIDENCE_ANGLE)
+    assert asset.to_dict()["roles"] == ["incidence-angle", "sun-azimuth"]

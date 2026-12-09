@@ -20,6 +20,7 @@ __all__ = [
     "STACValidationError",
     "DeprecatedWarning",
     "SpecDeprecationWarning",
+    "AssetRole",
     "MediaType",
     "RelType",
     "StacIO",
@@ -70,6 +71,7 @@ from pystac.version import (
     get_stac_version,
     set_stac_version,
 )
+from pystac.asset_role import AssetRole
 from pystac.media_type import MediaType
 from pystac.rel_type import RelType
 from pystac.stac_io import StacIO

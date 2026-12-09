@@ -22,6 +22,8 @@ extracting properties, and creating relationships between entities.
 
 * :class:`pystac.Link`: Represents a :stac-spec:`Link Object
   <item-spec/item-spec.md#link-object>`.
+* :class:`pystac.AssetRole`: Provides common values used in the Asset
+  ``"roles"`` field.
 * :class:`pystac.MediaType`: Provides common values used in the Link and Asset
   ``"type"`` fields.
 * :class:`pystac.RelType`: Provides common values used in the Link ``"rel"`` field.
