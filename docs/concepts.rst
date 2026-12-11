@@ -279,49 +279,156 @@ JSON files and conversion to and from Python dictionaries. This is an abstract c
 and should not be instantiated directly. However, PySTAC provides a
 :class:`pystac.stac_io.DefaultStacIO` class with minimal implementations of these
 methods. This default implementation provides support for reading and writing files
-from the local filesystem as well as HTTP URIs (using ``urllib``). This class is
+from the local filesystem as well as reading HTTP/HTTPS URIs (using ``urllib``, or
+``urllib3`` when installed via ``pip install pystac[urllib3]``). This class is
 created automatically by all of the object-specific I/O methods (e.g.
 :meth:`pystac.Catalog.from_file`), so most users will not need to instantiate this
 class themselves.
 
-If you are dealing with a STAC catalog with URIs that require authentication.
-It is possible provide auth headers (or any other customer headers) to the
-:class:`pystac.stac_io.DefaultStacIO`.
-
-.. code-block:: python
-
-  from pystac import Catalog
-  from pystac import StacIO
-
-  stac_io = StacIO.default()
-  stac_io.headers = {"Authorization": "<some-auth-header>"}
-
-  catalog = Catalog.from_file("<URI-requiring-auth>", stac_io=stac_io)
-
-You can double check that requests PySTAC is making by adjusting logging level so
-that you see all API calls.
+You can double-check the requests PySTAC is making by adjusting the logging level so
+that you see all HTTP calls:
 
 .. code-block:: python
 
    import logging
 
    logging.basicConfig()
-   logger = logging.getLogger('pystac')
+   logger = logging.getLogger("pystac")
    logger.setLevel(logging.DEBUG)
 
-If you require more custom logic for I/O operations or would like to use a
-3rd-party library for I/O operations (e.g. ``requests``),
-you can create a sub-class of :class:`pystac.StacIO`
-(or :class:`pystac.stac_io.DefaultStacIO`) and customize the methods as
-you see fit. You can then pass instances of this custom sub-class into the ``stac_io``
-argument of most object-specific I/O methods. You can also use
-:meth:`pystac.StacIO.set_default` in your client's ``__init__.py`` file to make this
-sub-class the default :class:`pystac.StacIO` implementation throughout the library.
+Passing a custom :class:`~pystac.StacIO` instance via the ``stac_io`` argument of
+object-specific I/O methods (such as :func:`pystac.read_file` or
+:meth:`pystac.Catalog.from_file`) scopes customization to a single call or catalog
+tree. You can also call :meth:`pystac.StacIO.set_default` with a factory callable
+(typically a :class:`~pystac.StacIO` subclass) to change the default implementation
+globally.
 
-For example, the following code examples will allow
-for reading from AWS's S3 cloud object storage using `boto3
-<https://boto3.amazonaws.com/v1/documentation/api/latest/index.html>`__
-or Azure Blob Storage using the `Azure SDK for Python
+When subclassing :class:`~pystac.stac_io.DefaultStacIO`, override
+:meth:`~pystac.stac_io.DefaultStacIO.read_text_from_href` and
+:meth:`~pystac.stac_io.DefaultStacIO.write_text_to_href` when you only need the
+resolved string HREF; :meth:`~pystac.stac_io.DefaultStacIO.read_text` and
+:meth:`~pystac.stac_io.DefaultStacIO.write_text` already convert
+:class:`os.PathLike` inputs (including :class:`~pystac.Link`) via
+:func:`os.fspath` before delegating. Override :meth:`~pystac.StacIO.read_text`
+directly only when you need access to the :class:`~pystac.Link` object itself
+(for example, to inspect ``extra_fields`` for STAC API paging).
+
+Authentication
+--------------
+
+If you are working with a STAC catalog whose URIs require static HTTP headers (such
+as an API key or bearer token), pass ``headers`` to
+:class:`~pystac.stac_io.DefaultStacIO` (or assign ``stac_io.headers`` on
+:meth:`StacIO.default() <pystac.StacIO.default>`):
+
+.. code-block:: python
+
+   from pystac import Catalog
+   from pystac.stac_io import DefaultStacIO
+
+   stac_io = DefaultStacIO(headers={"Authorization": "Bearer <token>"})
+   catalog = Catalog.from_file("https://example.com/catalog.json", stac_io=stac_io)
+
+For dynamic credentials — such as expiring OAuth tokens, HTTP Basic/Digest auth, or
+per-host signing — subclass :class:`~pystac.stac_io.DefaultStacIO` and integrate a
+custom HTTP client or auth handler in
+:meth:`~pystac.stac_io.DefaultStacIO.read_text_from_href`:
+
+.. code-block:: python
+
+   from collections.abc import Callable
+   from typing import Any
+   from urllib.parse import urlparse
+
+   import requests
+   from pystac import Catalog
+   from pystac.stac_io import DefaultStacIO
+
+
+   class TokenAuthStacIO(DefaultStacIO):
+       def __init__(
+           self,
+           get_token: Callable[[], str],
+           *args: Any,
+           **kwargs: Any,
+       ) -> None:
+           super().__init__(*args, **kwargs)
+           self._get_token = get_token
+           self.session = requests.Session()
+
+       def read_text_from_href(self, href: str) -> str:
+           if urlparse(href).scheme in ("http", "https"):
+               headers = {
+                   **self.headers,
+                   "Authorization": f"Bearer {self._get_token()}",
+               }
+               response = self.session.get(href, headers=headers)
+               response.raise_for_status()
+               return response.text
+           return super().read_text_from_href(href)
+
+
+   stac_io = TokenAuthStacIO(get_token=fetch_fresh_token)
+   catalog = Catalog.from_file("https://example.com/catalog.json", stac_io=stac_io)
+
+Retries and Connection Pooling
+------------------------------
+
+If you install PySTAC with the ``urllib3`` extra (``pip install pystac[urllib3]``),
+you can use :class:`~pystac.stac_io.RetryStacIO` to automatically retry transient
+HTTP errors using :py:class:`urllib3.util.retry.Retry`:
+
+.. code-block:: python
+
+   from urllib3.util import Retry
+
+   from pystac import Catalog
+   from pystac.stac_io import RetryStacIO
+
+   retry = Retry(total=5, backoff_factor=0.5, status_forcelist=[429, 500, 502, 503])
+   stac_io = RetryStacIO(
+       headers={"Authorization": "Bearer <token>"},
+       retry=retry,
+   )
+   catalog = Catalog.from_file("https://example.com/catalog.json", stac_io=stac_io)
+
+To reuse TCP connections across many HTTP requests with a `requests.Session
+<https://requests.readthedocs.io/en/latest/user/advanced/#session-objects>`__,
+subclass :class:`~pystac.stac_io.DefaultStacIO` and override
+:meth:`~pystac.stac_io.DefaultStacIO.read_text_from_href`:
+
+.. code-block:: python
+
+   from typing import Any
+   from urllib.parse import urlparse
+
+   import requests
+   from pystac.stac_io import DefaultStacIO, StacIO
+
+
+   class ConnectionPoolingIO(DefaultStacIO):
+       def __init__(self, *args: Any, **kwargs: Any) -> None:
+           super().__init__(*args, **kwargs)
+           self.session = requests.Session()
+
+       def read_text_from_href(self, href: str) -> str:
+           if urlparse(href).scheme in ("http", "https"):
+               response = self.session.get(href, headers=self.headers)
+               response.raise_for_status()
+               return response.text
+           return super().read_text_from_href(href)
+
+
+   StacIO.set_default(ConnectionPoolingIO)
+
+Cloud Object Storage
+--------------------
+
+If you need to read from or write to cloud object storage, subclass
+:class:`~pystac.stac_io.DefaultStacIO` and handle the relevant URI schemes while
+delegating all other HREFs to ``super()``. The following examples demonstrate AWS S3
+with `boto3 <https://boto3.amazonaws.com/v1/documentation/api/latest/index.html>`__
+and Azure Blob Storage with the `Azure SDK for Python
 <https://learn.microsoft.com/en-us/python/api/overview/azure/storage-blob-readme?view=azure-python>`__:
 
 .. tab-set::
@@ -329,40 +436,38 @@ or Azure Blob Storage using the `Azure SDK for Python
 
       .. code-block:: python
 
+         from typing import Any
          from urllib.parse import urlparse
+
          import boto3
-         from pystac import Link
          from pystac.stac_io import DefaultStacIO, StacIO
-         from typing import Union, Any
+
 
          class CustomStacIO(DefaultStacIO):
-            def __init__(self):
-               self.s3 = boto3.resource("s3")
-               super().__init__()
+             def __init__(self, *args: Any, **kwargs: Any) -> None:
+                 self.s3 = boto3.resource("s3")
+                 super().__init__(*args, **kwargs)
 
-            def read_text(
-               self, source: Union[str, Link], *args: Any, **kwargs: Any
-            ) -> str:
-               parsed = urlparse(source)
-               if parsed.scheme == "s3":
-                  bucket = parsed.netloc
-                  key = parsed.path[1:]
+             def read_text_from_href(self, href: str) -> str:
+                 parsed = urlparse(href)
+                 if parsed.scheme == "s3":
+                     bucket = parsed.netloc
+                     key = parsed.path[1:]
+                     obj = self.s3.Object(bucket, key)
+                     return obj.get()["Body"].read().decode("utf-8")
+                 return super().read_text_from_href(href)
 
-                  obj = self.s3.Object(bucket, key)
-                  return obj.get()["Body"].read().decode("utf-8")
-               else:
-                  return super().read_text(source, *args, **kwargs)
+             def write_text_to_href(self, href: str, txt: str) -> None:
+                 parsed = urlparse(href)
+                 if parsed.scheme == "s3":
+                     bucket = parsed.netloc
+                     key = parsed.path[1:]
+                     self.s3.Object(bucket, key).put(
+                         Body=txt, ContentEncoding="utf-8"
+                     )
+                 else:
+                     super().write_text_to_href(href, txt)
 
-            def write_text(
-               self, dest: Union[str, Link], txt: str, *args: Any, **kwargs: Any
-            ) -> None:
-               parsed = urlparse(dest)
-               if parsed.scheme == "s3":
-                  bucket = parsed.netloc
-                  key = parsed.path[1:]
-                  self.s3.Object(bucket, key).put(Body=txt, ContentEncoding="utf-8")
-               else:
-                  super().write_text(dest, txt, *args, **kwargs)
 
          StacIO.set_default(CustomStacIO)
 
@@ -508,32 +613,128 @@ or Azure Blob Storage using the `Azure SDK for Python
          # set BlobStacIO as default StacIO
          StacIO.set_default(BlobStacIO)
 
-If you only need to customize read operations you can inherit from
-:class:`~pystac.stac_io.DefaultStacIO` and only overwrite the read method. For example,
-to take advantage of connection pooling using a `requests.Session
-<https://requests.kennethreitz.org/en/master>`__:
+Async I/O
+---------
+
+:class:`~pystac.StacIO` methods such as :meth:`~pystac.StacIO.read_text` and
+:meth:`~pystac.StacIO.write_text` are synchronous. Depending on your application,
+there are two common ways to pair PySTAC with asynchronous I/O libraries such as
+`aiohttp <https://docs.aiohttp.org/>`__ or `httpx <https://www.python-httpx.org/>`__:
+
+1. **Fetch concurrently, then deserialize with PySTAC** (recommended inside an
+   existing event loop such as ``asyncio`` services or Jupyter notebooks). Fetch
+   STAC JSON documents in parallel using :func:`asyncio.gather` and pass the parsed
+   dictionaries to :meth:`~pystac.StacIO.stac_object_from_dict`:
+
+   .. code-block:: python
+
+      import asyncio
+
+      import aiohttp
+      from pystac import STACObject
+      from pystac.stac_io import DefaultStacIO
+
+
+      async def fetch_stac_objects(urls: list[str]) -> list[STACObject]:
+          stac_io = DefaultStacIO()
+
+          async def _fetch_one(
+              session: aiohttp.ClientSession, url: str
+          ) -> STACObject:
+              async with session.get(url) as response:
+                  response.raise_for_status()
+                  data = await response.json()
+              return stac_io.stac_object_from_dict(
+                  data, href=url, preserve_dict=False
+              )
+
+          async with aiohttp.ClientSession() as session:
+              return list(
+                  await asyncio.gather(*(_fetch_one(session, url) for url in urls))
+              )
+
+2. **Bridge an async reader inside a synchronous** :class:`~pystac.StacIO`
+   **subclass** when calling synchronous PySTAC APIs from scripts without a running
+   event loop:
+
+   .. code-block:: python
+
+      import asyncio
+      from urllib.parse import urlparse
+
+      import aiohttp
+      from pystac.stac_io import DefaultStacIO
+
+
+      class AsyncHttpStacIO(DefaultStacIO):
+          async def _aget_text(self, href: str) -> str:
+              async with aiohttp.ClientSession(headers=self.headers) as session:
+                  async with session.get(href) as response:
+                      response.raise_for_status()
+                      return await response.text()
+
+          def read_text_from_href(self, href: str) -> str:
+              if urlparse(href).scheme in ("http", "https"):
+                  return asyncio.run(self._aget_text(href))
+              return super().read_text_from_href(href)
+
+   .. note::
+
+      :func:`asyncio.run` raises :exc:`RuntimeError` if an event loop is already
+      running in the current thread (for example inside ``async def`` coroutines or
+      Jupyter notebooks). In those environments, prefer fetching documents
+      concurrently with ``await`` and passing the dictionaries to
+      :meth:`~pystac.StacIO.stac_object_from_dict`.
+
+Customizing Deserialization
+---------------------------
+
+:class:`~pystac.StacIO` also controls JSON parsing, version migration, and object
+construction:
+
+- **Disable automatic STAC version migration**: Pass ``migrate=False`` to
+  :class:`~pystac.stac_io.DefaultStacIO` to preserve the original fields without
+  migrating older STAC objects to the latest specification version.
+- **Reject duplicate JSON keys**: Combine
+  :class:`~pystac.stac_io.DuplicateKeyReportingMixin` with
+  :class:`~pystac.stac_io.DefaultStacIO` to raise
+  :exc:`~pystac.DuplicateObjectKeyError` when input JSON contains duplicate keys.
+- **Transform objects on read**: Override
+  :meth:`~pystac.StacIO.stac_object_from_dict` to post-process deserialized objects
+  (for example, signing asset HREFs) when reading via :func:`pystac.read_file`:
 
 .. code-block:: python
 
-   from urllib.parse import urlparse
-   import requests
-   from pystac.stac_io import DefaultStacIO, StacIO
-   from typing import Union, Any
+   from typing import Any
 
-   class ConnectionPoolingIO(DefaultStacIO):
-      def __init__(self):
-         self.session = requests.Session()
+   import pystac
+   from pystac import Catalog, STACObject
+   from pystac.stac_io import DefaultStacIO
+   from pystac.utils import HREF
 
-      def read_text(
-         self, source: Union[str, Link], *args: Any, **kwargs: Any
-      ) -> str:
-         parsed = urlparse(uri)
-         if parsed.scheme.startswith("http"):
-            return self.session.get(uri).text
-         else:
-            return super().read_text(source, *args, **kwargs)
 
-   StacIO.set_default(ConnectionPoolingIO)
+   class TransformingStacIO(DefaultStacIO):
+       def stac_object_from_dict(
+           self,
+           d: dict[str, Any],
+           href: HREF | None = None,
+           root: Catalog | None = None,
+           preserve_dict: bool = True,
+       ) -> STACObject:
+           obj = super().stac_object_from_dict(
+               d, href=href, root=root, preserve_dict=preserve_dict
+           )
+           # Modify or sign `obj` before returning it
+           return obj
+
+
+   obj = pystac.read_file("https://example.com/item.json", stac_io=TransformingStacIO())
+
+.. note::
+
+   :meth:`~pystac.StacIO.stac_object_from_dict` is invoked by
+   :func:`pystac.read_file` and when resolving links, whereas class-specific
+   constructors such as :meth:`pystac.Item.from_file` call ``from_dict`` directly.
 
 
 .. _validation_concepts:
