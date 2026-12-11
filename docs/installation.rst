@@ -54,18 +54,6 @@ additional functionality:
 
       pip install pystac[validation]
 
-* ``orjson``
-
-  Installs the additional `orjson <https://github.com/ijl/orjson>`__ dependency. When
-  this dependency is installed, `orjson` will be used as the default JSON
-  serialization/deserialization for all operations in PySTAC.
-
-  To install:
-
-  .. code-block:: bash
-
-      pip install pystac[orjson]
-
 * ``urllib3``
 
   Installs the additional `urllib3 <https://github.com/urllib3/urllib3>`__ dependency.

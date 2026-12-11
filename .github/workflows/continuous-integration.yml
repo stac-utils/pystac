@@ -66,12 +66,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Install with dependencies
         run: uv sync --all-extras
-      - name: Run coverage with orjson
+      - name: Run coverage
         run: uv run pytest tests --cov
-      - name: Uninstall orjson
-        run: uv pip uninstall orjson
-      - name: Run coverage without orjson, appending results
-        run: uv run pytest tests --cov --cov-append
       - name: Prepare ./coverage.xml
         # Ignore the configured fail-under to ensure we upload the coverage report. We
         # will trigger a failure for coverage drops in a later job
@@ -88,18 +84,6 @@ jobs:
         # coverage drops.
         run: uv run coverage report
 
-  without-orjson:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - name: Sync
-        run: uv sync
-      - name: Uninstall orjson
-        run: uv pip uninstall orjson
-      - name: Run tests
-        run: uv run pytest tests
-  
   min-versions:
     name: min-versions
     runs-on: ubuntu-latest

@@ -7,11 +7,6 @@
   "dvcs": "git",
   "environment_type": "virtualenv",
   "show_commit_url": "http://github.com/stac-utils/pystac/commit/",
-  "matrix": {
-    "req": {
-      "orjson": [null, ""]
-    }
-  },
   "benchmark_dir": "benchmarks",
   "env_dir": ".asv/env",
   "results_dir": ".asv/results",

@@ -26,14 +26,6 @@ If you would like to enable the validation feature utilizing the
 python -m pip install 'pystac[validation]'
 ```
 
-If you would like to use the [`orjson`](https://pypi.org/project/orjson/) instead of the
-standard `json` library for JSON serialization/deserialization, install with the
-optional `orjson` requirements:
-
-```shell
-python -m pip install 'pystac[orjson]'
-```
-
 If you would like to use a custom `RetryStacIO` class for automatically retrying
 network requests when reading with PySTAC, or if you have non-ASCII characters in
 your urls you'll need
