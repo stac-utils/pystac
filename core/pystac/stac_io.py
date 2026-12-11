@@ -301,7 +301,7 @@ class DefaultStacIO(StacIO):
         """Reads file as a UTF-8 string.
 
         If ``href`` has a "scheme" (e.g. if it starts with "https://") then this will
-        use :func:`urllib.request.urlopen` (or func:`urllib3.PoolManager().request`
+        use :func:`urllib.request.urlopen` (or :meth:`urllib3.PoolManager.request`
         if available) to open the file and read the contents; otherwise, :func:`open`
         will be used to open a local file.
 
@@ -355,8 +355,8 @@ class DefaultStacIO(StacIO):
         """A concrete implementation of :meth:`StacIO.write_text
         <pystac.StacIO.write_text>`. Converts the ``dest`` argument to a string (if it
         is not already) and delegates to
-        W:meth:`~pystac.stac_io.DefaultStacIO.write_text_to_href` for
-        opening and reading the file."""
+        :meth:`~pystac.stac_io.DefaultStacIO.write_text_to_href` for
+        opening and writing the file."""
         href = str(os.fspath(dest))
         return self.write_text_to_href(href, txt)
 
