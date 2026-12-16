@@ -2,8 +2,6 @@
 
 from datetime import datetime
 from pathlib import Path
-from random import choice
-from string import ascii_letters
 
 import pytest
 
@@ -48,31 +46,7 @@ def test_stac_extensions(item: pystac.Item) -> None:
     assert SarExtension.has_extension(item)
 
 
-def test_required(item: pystac.Item) -> None:
-    mode: str = "Nonsense mode"
-    frequency_band: sar.FrequencyBand = sar.FrequencyBand.P
-    polarizations: list[sar.Polarization] = [
-        sar.Polarization.HV,
-        sar.Polarization.VH,
-    ]
-    product_type: str = "Some product"
-
-    SarExtension.ext(item).apply(mode, frequency_band, polarizations, product_type)
-    assert mode == SarExtension.ext(item).instrument_mode
-    assert sar.INSTRUMENT_MODE_PROP in item.properties
-
-    assert frequency_band == SarExtension.ext(item).frequency_band
-    assert sar.FREQUENCY_BAND_PROP in item.properties
-
-    assert polarizations == SarExtension.ext(item).polarizations
-    assert sar.POLARIZATIONS_PROP in item.properties
-
-    assert product_type == SarExtension.ext(item).product_type
-    assert sar.PRODUCT_TYPE_PROP in item.properties
-
-    item.validate()
-
-
+@pytest.mark.filterwarnings("ignore::pystac.errors.SpecDeprecationWarning")
 def test_all(item: pystac.Item) -> None:
     mode: str = "WV"
     frequency_band: sar.FrequencyBand = sar.FrequencyBand.KA
@@ -138,31 +112,12 @@ def test_all(item: pystac.Item) -> None:
 
 
 def test_polarization_must_be_list(item: pystac.Item) -> None:
-    mode: str = "Nonsense mode"
-    frequency_band: sar.FrequencyBand = sar.FrequencyBand.P
     # Skip type hint as we are passing in an incorrect polarization.
     polarizations = sar.Polarization.HV
-    product_type: str = "Some product"
     with pytest.raises(pystac.STACError):
         SarExtension.ext(item).apply(
-            mode,
-            frequency_band,
-            polarizations,  # type:ignore
-            product_type,
+            polarizations=polarizations,  # type:ignore
         )
-
-
-def test_should_return_none_when_observation_direction_is_not_set(
-    item: pystac.Item,
-) -> None:
-    extension = SarExtension.ext(item)
-    extension.apply(
-        choice(ascii_letters),
-        choice(list(sar.FrequencyBand)),
-        [],
-        choice(ascii_letters),
-    )
-    assert extension.observation_direction is None
 
 
 def test_extension_not_implemented(sentinel_item: pystac.Item) -> None:
@@ -388,12 +343,27 @@ def test_summaries_observation_direction(collection: pystac.Collection) -> None:
 
 
 @pytest.mark.parametrize(
-    "field", ["instrument_mode", "frequency_band", "polarizations", "product_type"]
+    "field",
+    [
+        "instrument_mode",
+        "frequency_band",
+        "polarizations",
+        "product_type",
+        "observation_direction",
+    ],
 )
+@pytest.mark.filterwarnings("ignore::pystac.errors.SpecDeprecationWarning")
 def test_optional_fields(item: pystac.Item, field: str) -> None:
     extension = SarExtension.ext(item)
     assert getattr(extension, field) is None
-    extension.apply("IW", FrequencyBand.C, [Polarization.VV], "GRD")
+    extension.apply(
+        "IW",
+        FrequencyBand.C,
+        [Polarization.VV],
+        "GRD",
+        observation_direction=ObservationDirection.LEFT,
+    )
+    assert getattr(extension, field) is not None
     setattr(extension, field, None)
     assert "sar:" + field not in item.properties
 
