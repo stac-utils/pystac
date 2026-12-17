@@ -6,10 +6,32 @@ interactions:
     uri: https://planetarycomputer.microsoft.com/api/stac/v1/collections/not-a-collection-id
   response:
     body:
-      string: '{"code":"NotFoundError","description":"No collection with id \u0027not-a-collection-id\u0027
-        found!"}'
+      string: "<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Transitional//EN' 'http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd'>\n<html
+        xmlns='http://www.w3.org/1999/xhtml'>\n\n<head>\n    <meta content='text/html;
+        charset=utf-8' http-equiv='content-type' />\n    <style type='text/css'>\n
+        \       body {\n            font-family: Arial;\n            margin-left:
+        40px;\n        }\n\n        img {\n            border: 0 none;\n        }\n\n
+        \       #content {\n            margin-left: auto;\n            margin-right:
+        auto\n        }\n\n        #message h1 {\n            font-size: 24px;\n            font-weight:
+        normal;\n            color: #000000;\n            margin: 34px 0px 0px 0px\n
+        \       }\n\n        #message h2 {\n            font-size: 20px;\n            font-weight:
+        normal;\n            color: #000000;\n            margin: 34px 0px 0px 0px\n
+        \       }\n\n        #message p {\n            font-size: 16px;\n            color:
+        #000000;\n            margin: 8px 0px 0px 0px\n        }\n\n        #message
+        hr {\n            margin: 15px 0px\n        }\n\n        #errorref {\n            font-size:
+        11px;\n            color: #737373;\n            margin-top: 41px\n        }\n
+        \   </style>\n    <title>Service unavailable</title>\n</head>\n\n<body>\n
+        \   <div id='content'>\n        <div id='message'>\n            <h1>502</h1>\n<h2><span>The
+        service behind this page isn't responding to Azure Front Door.</span>\n</h2>\n<hr
+        />\n<p>Bad Gateway</p>\n<p>Azure Front Door wasn't able to connect to the
+        origin. <br> If the problem persists, use the troubleshooting steps to resolve
+        the issue.</p>\n<br />\n<a href=\"https://learn.microsoft.com/en-us/azure/frontdoor/troubleshoot-issues\"
+        target=\"blank\">Azure Documentation</a>\n<br />\n        </div>\n        <div
+        id='errorref'>\n            <span>Error Info:</span><span>DNSNameNotResolved</span><br
+        />\n<span>x-azure-ref ID:</span><span>20261217T002453Z-165b8b797d7x78sshC1IADkqts000000087g000000009g0c
+        \           </span>\n        </div>\n    </div>\n</body>\n</html>\n"
     headers: {}
     status:
-      code: 404
-      message: Not Found
+      code: 502
+      message: Bad Gateway
 version: 1
