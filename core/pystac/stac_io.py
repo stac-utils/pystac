@@ -15,12 +15,6 @@ from pystac.serialization import (
 )
 from pystac.utils import HREF, _is_url, safe_urlparse
 
-# Use orjson if available
-try:
-    import orjson
-except ImportError:
-    orjson = None  # type: ignore[assignment]
-
 # Is urllib3 available?
 try:
     import urllib3  # noqa
@@ -101,11 +95,7 @@ class StacIO(ABC):
 
             txt : The JSON string to deserialize to a dictionary.
         """
-        result: dict[str, Any]
-        if orjson is not None:
-            result = orjson.loads(txt)
-        else:
-            result = json.loads(txt, *args, **kwargs)
+        result: dict[str, Any] = json.loads(txt, *args, **kwargs)
         return result
 
     def json_dumps(self, json_dict: dict[str, Any], *args: Any, **kwargs: Any) -> str:
@@ -121,12 +111,7 @@ class StacIO(ABC):
 
             json_dict : The dictionary to serialize
         """
-        if orjson is not None:
-            return orjson.dumps(json_dict, option=orjson.OPT_INDENT_2, **kwargs).decode(
-                "utf-8"
-            )
-        else:
-            return json.dumps(json_dict, *args, indent=2, **kwargs)
+        return json.dumps(json_dict, *args, indent=2, **kwargs)
 
     def stac_object_from_dict(
         self,
