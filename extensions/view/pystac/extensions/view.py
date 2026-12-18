@@ -13,6 +13,7 @@ from pystac.extensions.base import (
 )
 from pystac.extensions.hooks import ExtensionHooks
 from pystac.summaries import RangeSummary
+from pystac.utils import StringEnum
 
 #: Generalized version of :class:`~pystac.Item`, :class:`~pystac.Asset`
 #: or :class:`~pystac.ItemAssetDefinition`
@@ -26,6 +27,24 @@ INCIDENCE_ANGLE_PROP: str = PREFIX + "incidence_angle"
 AZIMUTH_PROP: str = PREFIX + "azimuth"
 SUN_AZIMUTH_PROP: str = PREFIX + "sun_azimuth"
 SUN_ELEVATION_PROP: str = PREFIX + "sun_elevation"
+
+
+class ViewAssetRole(StringEnum):
+    """A list of asset roles defined in the View Geometry Extension.
+
+    See the :stac-ext:`View Geometry Extension Asset Roles
+    <view#asset-roles>` documentation for details.
+    """
+
+    AZIMUTH = "azimuth"
+    INCIDENCE_ANGLE = "incidence-angle"
+    MOON_AZIMUTH = "moon-azimuth"
+    MOON_ELEVATION = "moon-elevation"
+    SUN_AZIMUTH = "sun-azimuth"
+    SUN_ELEVATION = "sun-elevation"
+    TERRAIN_ILLUMINATION = "terrain-illumination"
+    TERRAIN_OCCLUSION = "terrain-occlusion"
+    TERRAIN_SHADOW = "terrain-shadow"
 
 
 class ViewExtension(

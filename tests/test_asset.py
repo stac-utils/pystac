@@ -211,3 +211,34 @@ def test_asset_get_absolute_href_windows(
         asset_href.format(tmpdir=tmpdir),
         expected_href.format(tmpdir=tmpdir),
     )
+
+
+def test_asset_role_constants(sample_item: pystac.Item) -> None:
+    expected_roles = {
+        pystac.AssetRole.DATA: "data",
+        pystac.AssetRole.DATA_MASK: "data-mask",
+        pystac.AssetRole.DATE: "date",
+        pystac.AssetRole.GRAPHIC: "graphic",
+        pystac.AssetRole.ISO_19115: "iso-19115",
+        pystac.AssetRole.LAND_WATER: "land-water",
+        pystac.AssetRole.METADATA: "metadata",
+        pystac.AssetRole.OVERVIEW: "overview",
+        pystac.AssetRole.SNOW_ICE: "snow-ice",
+        pystac.AssetRole.THUMBNAIL: "thumbnail",
+        pystac.AssetRole.VISUAL: "visual",
+        pystac.AssetRole.WATER_MASK: "water-mask",
+    }
+    assert len(pystac.AssetRole) == len(expected_roles)
+    for role, value in expected_roles.items():
+        assert role == value
+
+    asset = pystac.Asset(
+        href="https://example.com/data.tif",
+        roles=[pystac.AssetRole.DATA, pystac.AssetRole.VISUAL],
+    )
+    assert asset.has_role(pystac.AssetRole.DATA)
+    assert not asset.has_role(pystac.AssetRole.THUMBNAIL)
+    assert asset.to_dict()["roles"] == ["data", "visual"]
+
+    sample_item.add_asset("test_role_asset", asset)
+    assert "test_role_asset" in sample_item.get_assets(role=pystac.AssetRole.VISUAL)

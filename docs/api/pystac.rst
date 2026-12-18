@@ -151,6 +151,13 @@ Link
    :inherited-members:
    :undoc-members:
 
+AssetRole
+---------
+
+.. autoclass:: pystac.AssetRole
+   :members:
+   :undoc-members:
+
 MediaType
 ---------
 
