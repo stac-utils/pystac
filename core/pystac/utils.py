@@ -180,6 +180,17 @@ def join_path_or_url(join_type: JoinType, *args: str) -> str:
         return posixpath.join(*args)
 
 
+def _with_params_query_and_fragment(path: str, parsed: URLParseResult) -> str:
+    """Re-attach the params, query and fragment that urlparse split off ``path``."""
+    if parsed.params:
+        path = f"{path};{parsed.params}"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    if parsed.fragment:
+        path = f"{path}#{parsed.fragment}"
+    return path
+
+
 def _make_relative_href_url(
     parsed_source: URLParseResult,
     parsed_start: URLParseResult,
@@ -244,7 +255,7 @@ def _make_relative_href_path(
     if relpath != "./" and not relpath.startswith("../"):
         relpath = "./" + relpath
 
-    return relpath
+    return _with_params_query_and_fragment(relpath, parsed_source)
 
 
 def make_relative_href(
@@ -346,7 +357,7 @@ def _make_absolute_href_path(
     if parsed_source.scheme or parsed_start.scheme:
         abs_path = f"file://{abs_path}"
 
-    return abs_path
+    return _with_params_query_and_fragment(abs_path, parsed_source)
 
 
 def make_absolute_href(
