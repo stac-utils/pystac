@@ -149,11 +149,11 @@ class SpatialExtent:
                     x, y = coord
                     if xmin is None or x < xmin:
                         xmin = x
-                    elif xmax is None or xmax < x:
+                    if xmax is None or xmax < x:
                         xmax = x
                     if ymin is None or y < ymin:
                         ymin = y
-                    elif ymax is None or ymax < y:
+                    if ymax is None or ymax < y:
                         ymax = y
             return xmin, ymin, xmax, ymax
 
