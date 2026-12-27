@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 
 import pytest
 from pytest import MonkeyPatch
@@ -137,6 +139,94 @@ def test_headers_stac_io(request_mock: unittest.mock.MagicMock) -> None:
 
     headers = request_mock.call_args[1]["headers"]
     assert headers == {"User-Agent": f"pystac/{pystac.__version__}", **stac_io.headers}
+
+
+@pytest.mark.parametrize("use_urllib3", [True, False])
+@pytest.mark.parametrize("status_code", [200, 403])
+def test_default_stac_io_debug_logging_omits_headers(
+    use_urllib3: bool,
+    status_code: int,
+    monkeypatch: MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Credentials reach outgoing requests, but are omitted from debug logs."""
+    url = "https://example.test/catalog.json"
+    headers = {
+        "Authorization": "Bearer super-secret-token",
+        "X-API-Key": "secret-api-key",
+        "Cookie": "session=secret-cookie",
+    }
+    captured_headers: dict[str, str] = {}
+
+    if use_urllib3:
+        urllib3 = pytest.importorskip("urllib3")
+
+        class FakeUrllib3Response:
+            status = status_code
+            reason = "Forbidden"
+            headers: dict[str, str] = {}
+
+            def read(self) -> bytes:
+                return b"{}"
+
+            def __enter__(self) -> "FakeUrllib3Response":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                pass
+
+        class FakePoolManager:
+            def request(
+                self,
+                method: str,
+                target_url: str,
+                headers: dict[str, str] | None = None,
+                **kwargs: object,
+            ) -> FakeUrllib3Response:
+                assert method == "GET"
+                assert target_url == url
+                if headers is not None:
+                    captured_headers.update(headers)
+                return FakeUrllib3Response()
+
+        monkeypatch.setattr(pystac.stac_io, "HAS_URLLIB3", True)
+        monkeypatch.setattr(urllib3, "PoolManager", FakePoolManager)
+    else:
+
+        class FakeUrllibResponse:
+            def read(self) -> bytes:
+                return b"{}"
+
+            def __enter__(self) -> "FakeUrllibResponse":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                pass
+
+        def fake_urlopen(req: Any) -> FakeUrllibResponse:
+            assert req.full_url == url
+            captured_headers.update(dict(req.header_items()))
+            if status_code >= 400:
+                raise HTTPError(url, status_code, "Forbidden", req.headers, None)
+            return FakeUrllibResponse()
+
+        monkeypatch.setattr(pystac.stac_io, "HAS_URLLIB3", False)
+        monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    stac_io = DefaultStacIO(headers=headers)
+    with caplog.at_level(logging.DEBUG, logger="pystac.stac_io"):
+        if status_code == 200:
+            assert stac_io.read_text(url) == "{}"
+        else:
+            with pytest.raises(Exception, match=f"Could not read uri {url}"):
+                stac_io.read_text(url)
+
+    normalized = {k.lower(): v for k, v in captured_headers.items()}
+    for name, value in headers.items():
+        assert normalized[name.lower()] == value
+        assert value not in caplog.text
+    assert f"GET {url}" in caplog.text
+    assert "Headers:" not in caplog.text
 
 
 @pytest.mark.vcr()

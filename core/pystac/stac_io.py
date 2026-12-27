@@ -302,7 +302,7 @@ class DefaultStacIO(StacIO):
 
             logger = logging.getLogger(__name__)
             try:
-                logger.debug(f"GET {href} Headers: {self.headers}")
+                logger.debug(f"GET {href}")
                 if HAS_URLLIB3:
                     http = urllib3.PoolManager()
                     with http.request(
