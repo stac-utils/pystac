@@ -139,6 +139,23 @@ def test_headers_stac_io(request_mock: unittest.mock.MagicMock) -> None:
     assert headers == {"User-Agent": f"pystac/{pystac.__version__}", **stac_io.headers}
 
 
+@unittest.mock.patch("pystac.stac_io.HAS_URLLIB3", False)
+@unittest.mock.patch("urllib.request.urlopen")
+def test_header_values_are_not_logged(
+    urlopen_mock: unittest.mock.MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    urlopen_mock.return_value.__enter__.return_value.read.return_value = b"{}"
+    stac_io = DefaultStacIO(headers={"Authorization": "Bearer fake-secret"})
+
+    with caplog.at_level("DEBUG", logger="pystac.stac_io"):
+        stac_io.read_text("https://example.com/catalog.json")
+
+    assert "Authorization" in caplog.text
+    assert "fake-secret" not in caplog.text
+    request = urlopen_mock.call_args[0][0]
+    assert request.get_header("Authorization") == "Bearer fake-secret"
+
+
 @pytest.mark.vcr()
 def test_retry_stac_io() -> None:
     # This doesn't test any retry behavior, but it does make sure that we can
