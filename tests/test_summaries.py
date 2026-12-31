@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 
+from pystac import RequiredPropertyMissing
 from pystac.summaries import RangeSummary, Summaries, Summarizer, SummaryStrategy
 from tests.utils import TestCases
 
@@ -79,6 +80,30 @@ def test_summary_not_empty() -> None:
     coll = TestCases.case_5()
     summaries = Summarizer().summarize(coll.get_items(recursive=True))
     assert not summaries.is_empty()
+
+
+def test_add_replaces_schema_with_list() -> None:
+    summaries = Summaries({"instruments": {"type": "string", "const": "msi"}})
+    summaries.add("instruments", ["msi", "oli"])
+
+    assert summaries.to_dict() == {"instruments": ["msi", "oli"]}
+    assert summaries.get_schema("instruments") is None
+
+
+def test_update_replaces_range_with_list() -> None:
+    summaries = Summaries({"gsd": {"minimum": 10, "maximum": 60}, "platform": ["s2"]})
+    summaries.update(Summaries({"gsd": [10, 20, 60]}))
+
+    assert summaries.to_dict() == {"gsd": [10, 20, 60], "platform": ["s2"]}
+    assert summaries.get_range("gsd") is None
+
+
+def test_invalid_range_keeps_previous_summary() -> None:
+    summaries = Summaries({"gsd": [10, 20, 60]})
+    with pytest.raises(RequiredPropertyMissing):
+        summaries.add("gsd", {"minimum": 10})
+
+    assert summaries.get_list("gsd") == [10, 20, 60]
 
 
 def test_clone_summary() -> None:
