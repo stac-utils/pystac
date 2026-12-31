@@ -4,6 +4,7 @@ from abc import abstractmethod
 from collections.abc import Iterable
 from enum import Enum
 from functools import lru_cache
+from itertools import chain
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -253,13 +254,15 @@ class Summaries:
         prop_key: str,
         summary: list[Any] | RangeSummary[Any] | dict[str, Any],
     ) -> None:
+        """Add or replace a property summary, even if its type changes."""
+        if isinstance(summary, dict) and "minimum" in summary:
+            summary = RangeSummary[Any].from_dict(summary)
+
+        self.remove(prop_key)
         if isinstance(summary, list):
             self.lists[prop_key] = summary
         elif isinstance(summary, dict):
-            if "minimum" in summary:
-                self.ranges[prop_key] = RangeSummary[Any].from_dict(summary)
-            else:
-                self.schemas[prop_key] = summary
+            self.schemas[prop_key] = summary
         elif isinstance(summary, RangeSummary):
             self.ranges[prop_key] = summary
         else:
@@ -272,10 +275,16 @@ class Summaries:
         self.other.pop(prop_key, None)
 
     def update(self, summaries: Summaries) -> None:
-        self.lists.update(summaries.lists)
-        self.ranges.update(summaries.ranges)
-        self.schemas.update(summaries.schemas)
-        self.other.update(summaries.other)
+        """Replace summaries for the properties present in the input."""
+        if summaries is self:
+            return
+        for key, summary in chain(
+            summaries.lists.items(),
+            summaries.ranges.items(),
+            summaries.schemas.items(),
+            summaries.other.items(),
+        ):
+            self.add(key, summary)
 
     def combine(self, summaries: Summaries) -> None:
         for listname, listvalue in summaries.lists.items():
